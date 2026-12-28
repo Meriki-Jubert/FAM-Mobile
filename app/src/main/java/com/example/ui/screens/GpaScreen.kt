@@ -345,7 +345,7 @@ fun GpaScreen(
             item {
                 Text("Semesters (${active.semesters.size})", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
             }
-            itemsIndexed(active.semesters, key = { idx, it -> "${idx}_${it.resultId}" }) { _, sem ->
+            itemsIndexed(active.semesters, key = { idx, it -> "sem_${idx}_${it.resultId}" }) { _, sem ->
                 FamsCard {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -365,7 +365,7 @@ fun GpaScreen(
                 item {
                     Text("Weak courses (${active.weakCourses.size})", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 }
-                itemsIndexed(active.weakCourses, key = { idx, it -> "${idx}_${it.courseCode}_${it.semesterLabel}" }) { _, wc ->
+                itemsIndexed(active.weakCourses, key = { idx, it -> "weak_${idx}_${it.courseCode}_${it.semesterLabel}" }) { _, wc ->
                     FamsCard(contentPadding = PaddingValues(14.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
@@ -388,7 +388,7 @@ fun GpaScreen(
                 item {
                     Text("Resit tracker (${active.resits.size})", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 }
-                itemsIndexed(active.resits, key = { idx, it -> "${idx}_${it.courseCode}" }) { _, resit ->
+                itemsIndexed(active.resits, key = { idx, it -> "resit_${idx}_${it.courseCode}" }) { _, resit ->
                     FamsCard(contentPadding = PaddingValues(14.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {

@@ -469,7 +469,7 @@ fun FocusScreen(
                 item {
                     Text("Hours by course", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 }
-                itemsIndexed(report.report.courses, key = { idx, it -> "${idx}_${it.courseCode}" }) { _, c ->
+                itemsIndexed(report.report.courses, key = { idx, it -> "course_${idx}_${it.courseCode}" }) { _, c ->
                     FamsCard(contentPadding = PaddingValues(14.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
@@ -501,7 +501,7 @@ fun FocusScreen(
                         )
                     }
                 }
-                itemsIndexed(report.suggestions, key = { idx, it -> "${idx}_${it.courseCode}" }) { _, s ->
+                itemsIndexed(report.suggestions, key = { idx, it -> "suggestion_${idx}_${it.courseCode}" }) { _, s ->
                     FamsCard(contentPadding = PaddingValues(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -560,7 +560,7 @@ fun FocusScreen(
                     }
                 }
             } else {
-                itemsIndexed(report.recentSessions, key = { idx, it -> "${idx}_${it.id}" }) { _, sess ->
+                itemsIndexed(report.recentSessions, key = { idx, it -> "session_${idx}_${it.id}" }) { _, sess ->
                     FamsCard(contentPadding = PaddingValues(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
