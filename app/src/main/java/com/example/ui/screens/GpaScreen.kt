@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -345,7 +345,7 @@ fun GpaScreen(
             item {
                 Text("Semesters (${active.semesters.size})", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
             }
-            items(active.semesters, key = { it.resultId }) { sem ->
+            itemsIndexed(active.semesters, key = { idx, it -> "${idx}_${it.resultId}" }) { _, sem ->
                 FamsCard {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
@@ -365,7 +365,7 @@ fun GpaScreen(
                 item {
                     Text("Weak courses (${active.weakCourses.size})", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 }
-                items(active.weakCourses, key = { "${it.courseCode}_${it.semesterLabel}" }) { wc ->
+                itemsIndexed(active.weakCourses, key = { idx, it -> "${idx}_${it.courseCode}_${it.semesterLabel}" }) { _, wc ->
                     FamsCard(contentPadding = PaddingValues(14.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
@@ -388,7 +388,7 @@ fun GpaScreen(
                 item {
                     Text("Resit tracker (${active.resits.size})", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 }
-                items(active.resits, key = { it.courseCode }) { resit ->
+                itemsIndexed(active.resits, key = { idx, it -> "${idx}_${it.courseCode}" }) { _, resit ->
                     FamsCard(contentPadding = PaddingValues(14.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {

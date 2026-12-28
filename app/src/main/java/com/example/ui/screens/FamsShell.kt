@@ -110,22 +110,10 @@ fun FamsShell(
             onPasswordChangeRequired = onPasswordChangeRequired,
         ),
     )
-    val parentAiViewModel: ParentAiViewModel? = if (role == UserRole.PARENT) {
-        viewModel(
-            key = "parent_ai_${user.id}",
-            factory = ParentAiViewModel.Factory(
-                repository = repository,
-                onSessionExpired = onSessionExpired,
-                onPasswordChangeRequired = onPasswordChangeRequired,
-            ),
-        )
-    } else null
-
     val dashboardState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val accountState by accountViewModel.uiState.collectAsStateWithLifecycle()
     val resultsState by resultsViewModel.uiState.collectAsStateWithLifecycle()
     val gpaState by gpaViewModel.uiState.collectAsStateWithLifecycle()
-    val parentAiState = parentAiViewModel?.uiState?.collectAsStateWithLifecycle()?.value
 
     val navigateToTab: (String) -> Unit = { route ->
         val validRoute = if (tabs.any { it.route == route }) route else FamsRoutes.OVERVIEW
@@ -268,12 +256,40 @@ fun FamsShell(
         }
 
         // Parent-only Floating AI Helper Bubble (preserves chat state across tabs; hidden during PDF viewer)
-        if (role == UserRole.PARENT && parentAiViewModel != null && parentAiState != null && !pdfOpen) {
-            ParentAiBubbleAndOverlay(
-                uiState = parentAiState,
-                viewModel = parentAiViewModel,
+        if (role == UserRole.PARENT) {
+            ParentAiOverlayHost(
+                userId = user.id,
+                pdfOpen = pdfOpen,
+                repository = repository,
+                onSessionExpired = onSessionExpired,
+                onPasswordChangeRequired = onPasswordChangeRequired,
             )
         }
+    }
+}
+
+@Composable
+private fun ParentAiOverlayHost(
+    userId: String,
+    pdfOpen: Boolean,
+    repository: FamsRepository,
+    onSessionExpired: () -> Unit,
+    onPasswordChangeRequired: () -> Unit,
+) {
+    val parentAiViewModel: ParentAiViewModel = viewModel(
+        key = "parent_ai_$userId",
+        factory = ParentAiViewModel.Factory(
+            repository = repository,
+            onSessionExpired = onSessionExpired,
+            onPasswordChangeRequired = onPasswordChangeRequired,
+        ),
+    )
+    val parentAiState by parentAiViewModel.uiState.collectAsStateWithLifecycle()
+    if (!pdfOpen) {
+        ParentAiBubbleAndOverlay(
+            uiState = parentAiState,
+            viewModel = parentAiViewModel,
+        )
     }
 }
 

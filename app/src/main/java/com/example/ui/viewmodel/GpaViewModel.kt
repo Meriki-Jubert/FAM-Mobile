@@ -55,8 +55,12 @@ class GpaViewModel(
             when (val res = repository.getGpaReport(studentId = studentId)) {
                 is ApiResult.Success -> {
                     val fetchedReport = res.data.report
-                    val safeIndex = _uiState.value.selectedScaleIndex
-                        .coerceIn(0, (fetchedReport?.reports?.size ?: 1) - 1)
+                    val reportCount = fetchedReport?.reports?.size ?: 0
+                    val safeIndex = if (reportCount > 0) {
+                        _uiState.value.selectedScaleIndex.coerceIn(0, reportCount - 1)
+                    } else {
+                        0
+                    }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
