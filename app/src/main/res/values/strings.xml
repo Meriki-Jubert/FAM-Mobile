@@ -1,0 +1,178 @@
+<resources>
+    <string name="app_name">FAMS</string>
+    <string name="brand_wordmark">FAMS</string>
+    <string name="brand_full_name">Family Academic Management System</string>
+    <string name="splash_loading">Loading FAMS…</string>
+    <string name="splash_subtitle">Connecting to your home server</string>
+
+    <!-- Theme -->
+    <string name="theme_toggle_cd">Switch theme mode</string>
+    <string name="theme_auto">Auto</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="appearance_title">Appearance</string>
+    <string name="appearance_subtitle">Choose how FAMS looks on this device</string>
+
+    <!-- Sign In -->
+    <string name="sign_in_title">Sign in to FAMS</string>
+    <string name="sign_in_subtitle">Use the account created by your family administrator.</string>
+    <string name="label_username">Username</string>
+    <string name="label_password">Password</string>
+    <string name="label_server_url">Server URL</string>
+    <string name="hint_username">e.g. parent1</string>
+    <string name="hint_password">Enter your password</string>
+    <string name="hint_server_url">https://192.168.1.60:8443</string>
+    <string name="server_url_edit">Edit server</string>
+    <string name="server_url_hide">Hide server</string>
+    <string name="server_url_helper">HTTPS only. Connects directly over your home Wi-Fi.</string>
+    <string name="show_password_cd">Show password</string>
+    <string name="hide_password_cd">Hide password</string>
+    <string name="action_sign_in">Sign in</string>
+    <string name="action_signing_in">Signing in…</string>
+    <string name="forgot_password_note">Forgot your password? Ask the family administrator to issue a temporary reset password.</string>
+    <string name="error_server_unreachable_title">Server unreachable</string>
+    <string name="error_server_unreachable_body">Could not reach your FAMS server over home Wi-Fi. Check that your phone is on the same network, the server URL is correct, and the mkcert CA certificate is trusted.</string>
+    <string name="error_invalid_server_url">Server URL must start with https:// and include a valid host (for example https://192.168.1.60:8443).</string>
+    <string name="error_username_password_required">Enter both your username and password.</string>
+    <string name="error_rate_limited_countdown">Too many failed attempts. Try again in %1$ds.</string>
+    <string name="error_rate_limited_generic">Too many failed attempts. Please wait and try again.</string>
+    <string name="error_invalid_credentials">Incorrect username or password.</string>
+    <string name="error_account_disabled">This account has been disabled. Contact the family administrator.</string>
+    <string name="error_tls_failed">Secure connection failed (TLS certificate not trusted). Confirm the mkcert root CA is installed as a user certificate on this device.</string>
+    <string name="error_no_network">No network connection. Connect to your home Wi-Fi and try again.</string>
+    <string name="error_generic_network">Unable to reach the server. Please check your connection and try again.</string>
+    <string name="error_unexpected_response">Unexpected response from server (HTTP %1$d).</string>
+
+    <!-- Forced Change Password -->
+    <string name="forced_pw_badge">Action required</string>
+    <string name="forced_pw_title">Change your password</string>
+    <string name="forced_pw_subtitle">You are signed in with a temporary password. Set a new private password (at least 8 characters) before continuing to FAMS.</string>
+    <string name="label_current_password">Current password</string>
+    <string name="label_new_password">New password</string>
+    <string name="label_confirm_password">Confirm new password</string>
+    <string name="hint_new_password">At least 8 characters</string>
+    <string name="action_update_password">Update password</string>
+    <string name="action_updating_password">Updating…</string>
+    <string name="error_current_password_required">Enter your current password.</string>
+    <string name="error_new_password_length">New password must be between 8 and 200 characters.</string>
+    <string name="error_passwords_mismatch">New password and confirmation do not match.</string>
+    <string name="error_password_unchanged">New password must be different from your current password.</string>
+    <string name="error_invalid_current_password">Current password is incorrect.</string>
+    <string name="success_password_changed">Password updated successfully.</string>
+
+    <!-- Roles -->
+    <string name="role_admin">Admin</string>
+    <string name="role_parent">Parent</string>
+    <string name="role_student">Student</string>
+
+    <!-- Bottom Nav Tabs -->
+    <string name="tab_overview">Overview</string>
+    <string name="tab_results">Results</string>
+    <string name="tab_gpa">GPA</string>
+    <string name="tab_study">Study</string>
+    <string name="tab_users">Users</string>
+    <string name="tab_audit">Audit</string>
+    <string name="tab_history">History</string>
+    <string name="tab_account">Account</string>
+
+    <!-- Coming soon -->
+    <string name="coming_soon_title">Coming soon</string>
+    <string name="coming_soon_body">%1$s is planned for an upcoming phase of the FAMS Android app.</string>
+    <string name="coming_soon_phase_label">Planned update</string>
+
+    <!-- Overview Common -->
+    <string name="welcome_greeting">Welcome back, %1$s</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="overview_loading">Loading your overview…</string>
+    <string name="overview_error_title">Could not load overview</string>
+    <string name="last_sign_in_label">Last sign-in: %1$s</string>
+    <string name="last_sign_in_never">Never</string>
+    <string name="quick_access_title">Quick access</string>
+
+    <!-- Admin Overview -->
+    <string name="admin_subtitle">Household system status and backups</string>
+    <string name="stat_active_users">Active users</string>
+    <string name="stat_active_users_sub">%1$d total · %2$d disabled</string>
+    <string name="stat_students">Students</string>
+    <string name="stat_students_sub">%1$d parents · %2$d admins</string>
+    <string name="stat_family_links">Family links</string>
+    <string name="stat_family_links_sub">Parent-student pairs</string>
+    <string name="stat_active_sessions">Active sessions</string>
+    <string name="stat_active_sessions_sub">Signed-in devices</string>
+    <string name="backup_card_title">Last Successful Backup</string>
+    <string name="backup_status_ok">Healthy</string>
+    <string name="backup_status_failed">Failed</string>
+    <string name="backup_status_none">None yet</string>
+    <string name="backup_status_unavailable">Unavailable</string>
+    <string name="backup_archives_format">%1$d / %2$d archives kept</string>
+    <string name="backup_last_success_label">Last success: %1$s</string>
+    <string name="backup_last_attempt_label">Last attempt: %1$s</string>
+    <string name="backup_no_record">No backup archive has been recorded yet.</string>
+    <string name="backup_error_label">Error: %1$s</string>
+    <string name="backup_size_label">Archive size: %1$s</string>
+
+    <!-- Student Overview -->
+    <string name="student_subtitle">Your academic hub on home Wi-Fi</string>
+    <string name="linked_parents_title">Linked family members</string>
+    <string name="linked_parents_empty">No parent accounts are linked to your profile yet.</string>
+    <string name="student_quick_results_desc">PDFs, grades, and comments</string>
+    <string name="student_quick_gpa_desc">Reports, targets, and resits</string>
+    <string name="student_quick_study_desc">Focus timer, League, Planner, Quiz</string>
+    <string name="student_quick_account_desc">Theme, password, and server</string>
+
+    <!-- Parent Overview -->
+    <string name="parent_subtitle">Linked student snapshots over home Wi-Fi</string>
+    <string name="studying_now_banner_single">%1$s is studying now</string>
+    <string name="studying_now_banner_multi">%1$d students are studying now</string>
+    <string name="studying_now_course_detail">%1$s · %2$s</string>
+    <string name="studying_now_checkin">Check-in waiting</string>
+    <string name="parent_no_children_title">No linked students yet</string>
+    <string name="parent_no_children_body">Ask the family administrator to link a student account to your profile.</string>
+    <string name="status_studying">Studying</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_idle">Idle</string>
+    <string name="child_gpa_label">Verified GPA</string>
+    <string name="child_gpa_none">No verified GPA</string>
+    <string name="child_gpa_unverified_count">%1$d unverified</string>
+    <string name="child_streak_label">Study streak</string>
+    <string name="child_streak_days">%1$d d</string>
+    <string name="child_streak_longest">Best %1$dd</string>
+    <string name="child_freeze_available">Freeze ready</string>
+    <string name="child_freeze_used">Freeze used</string>
+    <string name="child_weekly_hours_label">Weekly study</string>
+    <string name="child_weekly_hours_value">%1$sh / %2$sh</string>
+    <string name="child_goal_pct">%1$d%% of weekly goal</string>
+    <string name="child_weak_courses_label">Courses to watch</string>
+    <string name="child_open_results">Results</string>
+    <string name="child_open_gpa">GPA</string>
+    <string name="child_inactive_badge">Inactive</string>
+
+    <!-- Quick Access Descriptions -->
+    <string name="admin_quick_study_desc">Results, GPA, Focus, Scales, AI</string>
+    <string name="admin_quick_users_desc">Manage accounts and family links</string>
+    <string name="admin_quick_audit_desc">Inspect household activity log</string>
+    <string name="admin_quick_account_desc">Theme, password, and server</string>
+    <string name="parent_quick_results_desc">Verified results and GPA</string>
+    <string name="parent_quick_study_desc">Focus, League, Planner, Tools</string>
+    <string name="parent_quick_history_desc">Results activity for linked children</string>
+    <string name="parent_quick_account_desc">Theme, password, and server</string>
+
+    <!-- Account -->
+    <string name="account_title">Account</string>
+    <string name="account_profile_section">Profile</string>
+    <string name="account_change_password_section">Change password</string>
+    <string name="account_server_section">Home server</string>
+    <string name="action_save_server">Save URL</string>
+    <string name="action_test_connection">Test connection</string>
+    <string name="action_testing_connection">Testing…</string>
+    <string name="server_saved_success">Server URL saved.</string>
+    <string name="server_health_ok">Connected · Database %1$s</string>
+    <string name="server_health_degraded">Server reachable, database %1$s</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="action_signing_out">Signing out…</string>
+    <string name="sign_out_confirm_title">Sign out of FAMS?</string>
+    <string name="sign_out_confirm_body">This will end your session on this device and clear the stored session cookie.</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="version_footer">FAMS Android · Phase A1</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "FAMS",
+  "description": "Private self-hosted family academic management system over home Wi-Fi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
