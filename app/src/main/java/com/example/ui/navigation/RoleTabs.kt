@@ -53,7 +53,7 @@ object RoleTabs {
 
         UserRole.PARENT -> listOf(
             RoleTab(FamsRoutes.OVERVIEW, R.string.tab_overview, Icons.Filled.Home, Icons.Outlined.Home, isComingSoon = false),
-            RoleTab(FamsRoutes.RESULTS, R.string.tab_results, Icons.Filled.Description, Icons.Outlined.Description, isComingSoon = true),
+            RoleTab(FamsRoutes.RESULTS, R.string.tab_results, Icons.Filled.Description, Icons.Outlined.Description, isComingSoon = false),
             RoleTab(FamsRoutes.STUDY, R.string.tab_study, Icons.Filled.MenuBook, Icons.Outlined.MenuBook, isComingSoon = true),
             RoleTab(FamsRoutes.HISTORY, R.string.tab_history, Icons.Filled.History, Icons.Outlined.History, isComingSoon = true),
             RoleTab(FamsRoutes.ACCOUNT, R.string.tab_account, Icons.Filled.AccountCircle, Icons.Outlined.AccountCircle, isComingSoon = false),
@@ -61,8 +61,8 @@ object RoleTabs {
 
         UserRole.STUDENT, null -> listOf(
             RoleTab(FamsRoutes.OVERVIEW, R.string.tab_overview, Icons.Filled.Home, Icons.Outlined.Home, isComingSoon = false),
-            RoleTab(FamsRoutes.RESULTS, R.string.tab_results, Icons.Filled.Description, Icons.Outlined.Description, isComingSoon = true),
-            RoleTab(FamsRoutes.GPA, R.string.tab_gpa, Icons.Filled.TrackChanges, Icons.Outlined.TrackChanges, isComingSoon = true),
+            RoleTab(FamsRoutes.RESULTS, R.string.tab_results, Icons.Filled.Description, Icons.Outlined.Description, isComingSoon = false),
+            RoleTab(FamsRoutes.GPA, R.string.tab_gpa, Icons.Filled.TrackChanges, Icons.Outlined.TrackChanges, isComingSoon = false),
             RoleTab(FamsRoutes.STUDY, R.string.tab_study, Icons.Filled.MenuBook, Icons.Outlined.MenuBook, isComingSoon = true),
             RoleTab(FamsRoutes.ACCOUNT, R.string.tab_account, Icons.Filled.AccountCircle, Icons.Outlined.AccountCircle, isComingSoon = false),
         )

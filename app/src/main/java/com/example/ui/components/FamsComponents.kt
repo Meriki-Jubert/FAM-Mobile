@@ -95,6 +95,7 @@ fun FamsAlertBanner(
     message: String,
     modifier: Modifier = Modifier,
     title: String? = null,
+    detail: String? = null,
 ) {
     val colors = FamsTheme.colors
     val (bg, border, fg, icon) = when (tone) {
@@ -122,7 +123,7 @@ fun FamsAlertBanner(
                     .padding(top = 1.dp)
                     .size(18.dp),
             )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!title.isNullOrBlank()) {
                     Text(
                         text = title,
@@ -135,6 +136,14 @@ fun FamsAlertBanner(
                     style = MaterialTheme.typography.bodySmall,
                     color = fg,
                 )
+                if (!detail.isNullOrBlank()) {
+                    Text(
+                        text = detail,
+                        style = com.example.ui.theme.monoTextStyle(size = 11, weight = FontWeight.Normal),
+                        color = fg.copy(alpha = 0.9f),
+                        modifier = Modifier.testTag("alert_banner_detail"),
+                    )
+                }
             }
         }
     }

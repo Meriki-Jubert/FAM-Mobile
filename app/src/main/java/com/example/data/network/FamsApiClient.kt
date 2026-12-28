@@ -9,15 +9,18 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
 /**
- * Thin OkHttp client implementing strictly the FAMS A1 API contract.
+ * Shared OkHttp client for FAMS API calls.
+ * - Uses standard 15s timeouts for regular requests and 90s read/write timeouts for AI/upload requests.
  * - Never attaches an Origin header (same-origin CSRF policy).
  * - Never logs request/response bodies, passwords, or cookies.
  * - Ignores unknown JSON keys for forward compatibility.
@@ -31,6 +34,7 @@ class FamsApiClient(
     },
 ) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val pdfMediaType = "application/pdf".toMediaType()
 
     private val okHttpClient = OkHttpClient.Builder()
         .cookieJar(cookieJar)
@@ -39,6 +43,13 @@ class FamsApiClient(
         .writeTimeout(15, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
+        .build()
+
+    // Shares the same connection pool, dispatcher, and EncryptedCookieJar.
+    private val longTimeoutClient = okHttpClient.newBuilder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(90, TimeUnit.SECONDS)
         .build()
 
     suspend fun checkHealth(baseUrl: String): ApiResult<HealthResponse> =
@@ -97,7 +108,6 @@ class FamsApiClient(
             else json.decodeFromString<LogoutResponse>(rawBody)
             ApiResult.Success(parsed)
         }
-        // Always drop local session cookie for this host on logout.
         clearCookiesForUrl(baseUrl)
         return result
     }
@@ -152,13 +162,113 @@ class FamsApiClient(
         cookieJar.clearForHost(host)
     }
 
-    private suspend fun <T> executeJsonRequest(
+    internal suspend fun <T> executeJsonRequest(
         baseUrl: String,
         path: String,
         method: String,
         bodyJson: String?,
+        treat401AsSessionExpired: Boolean = true,
+        nonSessionExpiry401Codes: Set<String> = emptySet(),
+        useLongTimeout: Boolean = false,
+        onSuccess: (rawBody: String, statusCode: Int) -> ApiResult<T>,
+    ): ApiResult<T> {
+        val requestBody: RequestBody? = when {
+            bodyJson != null -> bodyJson.toRequestBody(jsonMediaType)
+            method == "POST" || method == "PUT" || method == "PATCH" -> "".toRequestBody(null)
+            else -> null
+        }
+        return executeRawJson(
+            baseUrl = baseUrl,
+            path = path,
+            method = method,
+            body = requestBody,
+            treat401AsSessionExpired = treat401AsSessionExpired,
+            nonSessionExpiry401Codes = nonSessionExpiry401Codes,
+            useLongTimeout = useLongTimeout,
+            onSuccess = onSuccess,
+        )
+    }
+
+    internal suspend fun <T> executePdfMultipart(
+        baseUrl: String,
+        path: String,
+        filename: String,
+        pdfBytes: ByteArray,
+        fields: Map<String, String> = emptyMap(),
+        useLongTimeout: Boolean = true,
+        onSuccess: (rawBody: String, statusCode: Int) -> ApiResult<T>,
+    ): ApiResult<T> {
+        val multipart = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .apply {
+                fields.forEach { (k, v) -> addFormDataPart(k, v) }
+                addFormDataPart(
+                    name = "pdf",
+                    filename = filename,
+                    body = pdfBytes.toRequestBody(pdfMediaType),
+                )
+            }
+            .build()
+        return executeRawJson(
+            baseUrl = baseUrl,
+            path = path,
+            method = "POST",
+            body = multipart,
+            treat401AsSessionExpired = true,
+            useLongTimeout = useLongTimeout,
+            onSuccess = onSuccess,
+        )
+    }
+
+    internal suspend fun executeBytesRequest(
+        baseUrl: String,
+        path: String,
+        useLongTimeout: Boolean = true,
+    ): ApiResult<ByteArray> = withContext(Dispatchers.IO) {
+        val normalizedBase = ServerUrlNormalizer.normalizeAndValidate(baseUrl)
+            ?: return@withContext ApiResult.Error(ApiFailure.InvalidServerUrl)
+
+        val request = Request.Builder()
+            .url("$normalizedBase$path")
+            .header("Accept", "application/pdf")
+            .get()
+            .build()
+
+        val client = if (useLongTimeout) longTimeoutClient else okHttpClient
+        val response = try {
+            client.newCall(request).execute()
+        } catch (e: SSLException) {
+            return@withContext ApiResult.Error(ApiFailure.TlsFailure(formatException(e)))
+        } catch (e: IOException) {
+            return@withContext ApiResult.Error(ApiFailure.NetworkUnreachable(formatException(e)))
+        }
+
+        response.use { res ->
+            if (res.isSuccessful) {
+                val bytes = res.body?.bytes()
+                    ?: return@withContext ApiResult.Error(ApiFailure.ParseError("Empty PDF response."))
+                return@withContext ApiResult.Success(bytes)
+            }
+            val rawBody = res.body?.string().orEmpty()
+            mapHttpFailure(
+                normalizedBase = normalizedBase,
+                statusCode = res.code,
+                rawBody = rawBody,
+                retryAfterHeader = res.header("Retry-After"),
+                treat401AsSessionExpired = true,
+                nonSessionExpiry401Codes = emptySet(),
+            )
+        }
+    }
+
+    private suspend fun <T> executeRawJson(
+        baseUrl: String,
+        path: String,
+        method: String,
+        body: RequestBody?,
         treat401AsSessionExpired: Boolean,
         nonSessionExpiry401Codes: Set<String> = emptySet(),
+        useLongTimeout: Boolean = false,
         onSuccess: (rawBody: String, statusCode: Int) -> ApiResult<T>,
     ): ApiResult<T> = withContext(Dispatchers.IO) {
         val normalizedBase = ServerUrlNormalizer.normalizeAndValidate(baseUrl)
@@ -168,26 +278,28 @@ class FamsApiClient(
             .url("$normalizedBase$path")
             .header("Accept", "application/json")
 
-        val requestBody = bodyJson?.toRequestBody(jsonMediaType)
         when (method) {
             "GET" -> requestBuilder.get()
-            "POST" -> requestBuilder.post(requestBody ?: "".toRequestBody(null))
-            else -> requestBuilder.method(method, requestBody)
+            "DELETE" -> if (body != null) requestBuilder.delete(body) else requestBuilder.delete()
+            "POST" -> requestBuilder.post(body ?: "".toRequestBody(null))
+            "PUT" -> requestBuilder.put(body ?: "".toRequestBody(null))
+            "PATCH" -> requestBuilder.patch(body ?: "".toRequestBody(null))
+            else -> requestBuilder.method(method, body)
         }
 
+        val client = if (useLongTimeout) longTimeoutClient else okHttpClient
         val response = try {
-            okHttpClient.newCall(requestBuilder.build()).execute()
+            client.newCall(requestBuilder.build()).execute()
         } catch (e: SSLException) {
-            return@withContext ApiResult.Error(ApiFailure.TlsFailure(e.message))
+            return@withContext ApiResult.Error(ApiFailure.TlsFailure(formatException(e)))
         } catch (e: IOException) {
-            return@withContext ApiResult.Error(ApiFailure.NetworkUnreachable(e.message))
+            return@withContext ApiResult.Error(ApiFailure.NetworkUnreachable(formatException(e)))
         }
 
         response.use { res ->
             val rawBody = res.body?.string().orEmpty()
             val code = res.code
 
-            // Special handling for /health returning 503 JSON payload.
             if (path == "/health" && code == 503 && rawBody.isNotBlank()) {
                 return@withContext try {
                     onSuccess(rawBody, code)
@@ -204,35 +316,70 @@ class FamsApiClient(
                 }
             }
 
-            val parsedError = try {
-                if (rawBody.isNotBlank()) json.decodeFromString<ApiErrorResponse>(rawBody) else null
-            } catch (_: Exception) {
-                null
-            }
-            val errCode = parsedError?.code
-            val errMsg = parsedError?.error
-
-            if (code == 429) {
-                val retryHeader = res.header("Retry-After")?.trim()?.toIntOrNull()
-                val retrySeconds = (retryHeader ?: parsedError?.retryAfterSeconds ?: 60).coerceAtLeast(1)
-                return@withContext ApiResult.Error(
-                    ApiFailure.RateLimited(
-                        retryAfterSeconds = retrySeconds,
-                        message = errMsg,
-                    ),
-                )
-            }
-
-            if (code == 403 && errCode == "PASSWORD_CHANGE_REQUIRED") {
-                return@withContext ApiResult.Error(ApiFailure.PasswordChangeRequired(errMsg))
-            }
-
-            if (code == 401 && treat401AsSessionExpired && errCode !in nonSessionExpiry401Codes) {
-                clearCookiesForUrl(normalizedBase)
-                return@withContext ApiResult.Error(ApiFailure.Unauthorized(errCode, errMsg))
-            }
-
-            ApiResult.Error(ApiFailure.HttpError(statusCode = code, code = errCode, message = errMsg))
+            mapHttpFailure(
+                normalizedBase = normalizedBase,
+                statusCode = code,
+                rawBody = rawBody,
+                retryAfterHeader = res.header("Retry-After"),
+                treat401AsSessionExpired = treat401AsSessionExpired,
+                nonSessionExpiry401Codes = nonSessionExpiry401Codes,
+            )
         }
+    }
+
+    private fun mapHttpFailure(
+        normalizedBase: String,
+        statusCode: Int,
+        rawBody: String,
+        retryAfterHeader: String?,
+        treat401AsSessionExpired: Boolean,
+        nonSessionExpiry401Codes: Set<String>,
+    ): ApiResult.Error {
+        val parsedError = try {
+            if (rawBody.isNotBlank()) json.decodeFromString<ApiErrorResponse>(rawBody) else null
+        } catch (_: Exception) {
+            null
+        }
+        val errCode = parsedError?.code
+        val errMsg = parsedError?.error
+
+        if (statusCode == 429) {
+            val retryHeader = retryAfterHeader?.trim()?.toIntOrNull()
+            val retrySeconds = (retryHeader ?: parsedError?.retryAfterSeconds ?: 60).coerceAtLeast(1)
+            return ApiResult.Error(
+                ApiFailure.RateLimited(
+                    retryAfterSeconds = retrySeconds,
+                    message = errMsg,
+                ),
+            )
+        }
+
+        if (statusCode == 403 && errCode == "PASSWORD_CHANGE_REQUIRED") {
+            return ApiResult.Error(ApiFailure.PasswordChangeRequired(errMsg))
+        }
+
+        if (statusCode == 401 && treat401AsSessionExpired && errCode !in nonSessionExpiry401Codes) {
+            clearCookiesForUrl(normalizedBase)
+            return ApiResult.Error(ApiFailure.Unauthorized(errCode, errMsg))
+        }
+
+        return ApiResult.Error(ApiFailure.HttpError(statusCode = statusCode, code = errCode, message = errMsg))
+    }
+
+    private fun formatException(error: Throwable): String {
+        val parts = mutableListOf<String>()
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 3) {
+            val name = current::class.java.simpleName.ifBlank { current::class.java.name }
+            val msg = current.message?.trim()?.takeIf { it.isNotEmpty() }
+            val entry = if (msg != null) "$name: $msg" else name
+            if (entry !in parts) {
+                parts.add(entry)
+            }
+            current = current.cause
+            depth += 1
+        }
+        return parts.joinToString("\nCaused by: ")
     }
 }

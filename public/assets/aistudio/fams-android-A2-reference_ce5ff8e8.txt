@@ -1,0 +1,3589 @@
+# FAMS A2 reference: real server code. READ ONLY, do not rewrite the server.
+# Response shapes: src/types.ts. Endpoints, roles, validation: route files.
+# Mounts: /api/results, /api/gpa, /api/ai. Dashboard (/api/dashboard) was covered in A1.
+
+
+===== FILE: src/types.ts =====
+export type UserRole = 'admin' | 'parent' | 'student';
+export type ThemeMode = 'auto' | 'light' | 'dark';
+export type AuditOutcome = 'success' | 'failure' | 'denied';
+export type GradingScaleType = 'numeric' | 'letter';
+export type ResultStatus = 'unverified' | 'verified';
+export type StoredExtractionStatus = 'none' | 'extracted' | 'scanned' | 'failed';
+export type ExtractionStatus = 'extracted' | 'scanned' | 'failed';
+export type ExtractionSource = 'local_pdfjs' | 'gemini_ai';
+export type FlagCode = 'CA_EXAM_MISMATCH' | 'GPA_MISMATCH' | 'MISSING_FIELDS' | 'EXAM_ZERO' | 'DUPLICATE_COURSE';
+export type FlagSeverity = 'warning' | 'error';
+
+export interface ExtractionFlag {
+  code: FlagCode;
+  severity: FlagSeverity;
+  message: string;
+  field?: string;
+}
+
+export interface ExtractedCourseRow {
+  courseCode: string | null;
+  courseName: string | null;
+  creditValue: number | null;
+  caMark: number | null;
+  examMark: number | null;
+  finalMark: number | null;
+  grade: string | null;
+  flags: ExtractionFlag[];
+}
+
+export interface PdfExtractionResult {
+  status: ExtractionStatus;
+  source: ExtractionSource;
+  message: string;
+  academicYear: string | null;
+  semester: string | null;
+  attemptedCredits: number | null;
+  creditsEarned: number | null;
+  printedGpa: number | null;
+  printedGpaText: string | null;
+  recomputedGpa: number | null;
+  rows: ExtractedCourseRow[];
+  flags: ExtractionFlag[];
+  pageCount: number;
+  extractedCharCount: number;
+  extractedAt: string;
+  aiProviderName?: string;
+  aiProviderType?: string;
+  aiModel?: string;
+  usedFallback?: boolean;
+  redactionCount?: number;
+}
+
+export interface User {
+  id: string;
+  username: string;
+  displayName: string;
+  role: UserRole;
+  isActive: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface StudentSummary {
+  id: string;
+  username: string;
+  displayName: string;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  relationship?: string;
+}
+
+export interface ParentSummary {
+  id: string;
+  username: string;
+  displayName: string;
+  relationship: string;
+}
+
+export interface AdminOverviewStats {
+  totalUsers: number;
+  activeUsers: number;
+  disabledUsers: number;
+  admins: number;
+  parents: number;
+  students: number;
+  familyLinks: number;
+  activeSessions: number;
+}
+
+export type DashboardData =
+  | { role: 'admin'; user: User; stats: AdminOverviewStats; backupStatus: BackupStatusDTO }
+  | {
+      role: 'parent';
+      user: User;
+      linkedStudents: StudentSummary[];
+      childCards: ParentChildDashboardCard[];
+    }
+  | { role: 'student'; user: User; linkedParents: ParentSummary[] };
+
+export interface FamilyLink {
+  id: string;
+  parentId: string;
+  parentUsername: string;
+  parentDisplayName: string;
+  studentId: string;
+  studentUsername: string;
+  studentDisplayName: string;
+  relationship: string;
+  createdAt: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  actorUserId: string | null;
+  actorUsername: string | null;
+  actorDisplayName: string | null;
+  targetUserId: string | null;
+  targetUsername: string | null;
+  targetDisplayName: string | null;
+  action: string;
+  outcome: AuditOutcome;
+  details: Record<string, unknown>;
+  ipAddress: string | null;
+  userAgent: string | null;
+  createdAt: string;
+}
+
+export interface AuditLogResponse {
+  items: AuditLogItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface GradingScale {
+  id: string;
+  name: string;
+  scaleType: GradingScaleType;
+  maxScore: number | null;
+  letterGrades: string[];
+  gradePoints: Record<string, number>;
+  gradeEarnsCredit: Record<string, boolean>;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentScaleAssignment {
+  studentId: string;
+  studentUsername: string;
+  studentDisplayName: string;
+  gradingScaleId: string | null;
+  gradingScaleName: string | null;
+  scaleType: GradingScaleType | null;
+  maxScore: number | null;
+  letterGrades: string[];
+  gradePoints: Record<string, number>;
+  gradeEarnsCredit: Record<string, boolean>;
+  assignedAt: string | null;
+}
+
+export interface ResultDocument {
+  id: string;
+  resultId: string;
+  studentId: string;
+  uploadedBy: string | null;
+  uploadedByUsername: string | null;
+  originalFilename: string;
+  storedFilename: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  sha256Hash: string;
+  versionNumber: number;
+  isActive: boolean;
+  replacedAt: string | null;
+  deletedAt: string | null;
+  uploadedAt: string;
+}
+
+export interface ResultGrade {
+  id: string;
+  resultId: string;
+  courseCode: string;
+  courseName: string;
+  creditValue: number;
+  caMark: number | null;
+  examMark: number | null;
+  mark: number | null;
+  grade: string;
+  flags: ExtractionFlag[];
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AcademicResultSummary {
+  id: string;
+  studentId: string;
+  studentUsername: string;
+  studentDisplayName: string;
+  institution: string;
+  academicYear: string;
+  semester: string;
+  status: ResultStatus;
+  verifiedAt: string | null;
+  verifiedByUsername: string | null;
+  deletedAt: string | null;
+  gradingScaleId: string | null;
+  gradingScaleName: string | null;
+  gradingScaleType: GradingScaleType | null;
+  gradingScaleMaxScore: number | null;
+  gradingScaleLetterGrades: string[];
+  gradingScaleGradePoints: Record<string, number>;
+  attemptedCredits: number | null;
+  creditsEarned: number | null;
+  printedGpa: number | null;
+  printedGpaText: string | null;
+  recomputedGpa: number | null;
+  gpaMismatchFlag: ExtractionFlag | null;
+  extractionStatus: StoredExtractionStatus;
+  extractionSource: ExtractionSource | null;
+  extractionSummary: PdfExtractionResult | null;
+  gradeCount: number;
+  currentDocument: {
+    id: string;
+    originalFilename: string;
+    fileSizeBytes: number;
+    sha256Hash: string;
+    versionNumber: number;
+    uploadedAt: string;
+    uploadedByUsername: string | null;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AcademicResultDetail extends AcademicResultSummary {
+  grades: ResultGrade[];
+  documents: ResultDocument[];
+  flags: ExtractionFlag[];
+}
+
+export type RetakePolicy = 'all_attempts' | 'latest_attempt';
+export type ResitStatus = 'pending' | 'registered' | 'passed';
+
+export interface AppSettings {
+  retakePolicy: RetakePolicy;
+  weakCourseThreshold: number;
+  maxWeeklyStudyHours: number;
+  updatedAt: string | null;
+}
+
+export interface DiscrepancyWarning {
+  code: 'GPA_MISMATCH' | 'CREDITS_EARNED_MISMATCH';
+  resultId: string;
+  semesterLabel: string;
+  message: string;
+}
+
+export interface EvaluatedCourseAttempt {
+  resultId: string;
+  institution: string;
+  academicYear: string;
+  semester: string;
+  semesterLabel: string;
+  courseCode: string;
+  courseName: string;
+  creditValue: number;
+  caMark: number | null;
+  examMark: number | null;
+  mark: number | null;
+  maxScore: number | null;
+  percentMark: number | null;
+  grade: string;
+  gradePoint: number | null;
+  qualityPoints: number | null;
+  earnsCredit: boolean;
+  isWeak: boolean;
+  weakReasons: string[];
+  orderKey: string;
+}
+
+export interface SemesterGpaSummary {
+  resultId: string;
+  institution: string;
+  academicYear: string;
+  semester: string;
+  label: string;
+  gpa: number | null;
+  cumulativeGpa: number | null;
+  totalGradePoints: number;
+  creditsAttempted: number;
+  creditsForGpa: number;
+  creditsEarned: number;
+  printedGpa: number | null;
+  printedGpaText: string | null;
+  printedCreditsEarned: number | null;
+  warnings: DiscrepancyWarning[];
+  courses: EvaluatedCourseAttempt[];
+}
+
+export interface WeakCourseItem {
+  courseCode: string;
+  courseName: string;
+  semesterLabel: string;
+  creditValue: number;
+  caMark: number | null;
+  examMark: number | null;
+  mark: number | null;
+  maxScore: number | null;
+  percentMark: number | null;
+  grade: string;
+  gradePoint: number | null;
+  earnsCredit: boolean;
+  reasons: string[];
+}
+
+export interface ResitItem {
+  courseCode: string;
+  courseName: string;
+  creditValue: number;
+  lastSemesterLabel: string;
+  latestGrade: string;
+  latestMark: number | null;
+  latestCaMark: number | null;
+  latestExamMark: number | null;
+  attemptCount: number;
+  earnsCreditNow: boolean;
+  effectiveStatus: ResitStatus;
+  savedStatus: ResitStatus | null;
+  autoPassed: boolean;
+  note: string | null;
+  updatedAt: string | null;
+}
+
+export interface TargetGpaResult {
+  possible: boolean;
+  alreadyAchieved: boolean;
+  neededGpa: number | null;
+  neededQualityPoints: number | null;
+  maxGpa: number;
+  message: string;
+}
+
+export interface CourseMarkChartPoint {
+  courseCode: string;
+  courseName: string;
+  semesterLabel: string;
+  mark: number | null;
+  percentMark: number | null;
+  maxScore: number | null;
+  caMark: number | null;
+  examMark: number | null;
+  grade: string;
+  earnsCredit: boolean;
+  isWeak: boolean;
+}
+
+export interface GpaScaleConfig {
+  id: string | null;
+  name: string;
+  scaleType: GradingScaleType;
+  maxScore: number | null;
+  letterGrades: string[];
+  gradePoints: Record<string, number>;
+  gradeEarnsCredit: Record<string, boolean>;
+}
+
+export interface ScaleGpaReport {
+  scale: GpaScaleConfig;
+  maxGpa: number | null;
+  retakePolicy: RetakePolicy;
+  weakCourseThreshold: number;
+  cumulativeGpa: number | null;
+  totalGradePoints: number;
+  cumulativeCreditsAttempted: number;
+  cumulativeCreditsForGpa: number;
+  cumulativeCreditsEarned: number;
+  unmappedCourses: string[];
+  semesters: SemesterGpaSummary[];
+  courseMarks: CourseMarkChartPoint[];
+  weakCourses: WeakCourseItem[];
+  resits: ResitItem[];
+  warnings: DiscrepancyWarning[];
+}
+
+export interface StudentGpaReport {
+  studentId: string;
+  retakePolicy: RetakePolicy;
+  defaultWeakCourseThreshold: number;
+  weakCourseThreshold: number;
+  verifiedResultCount: number;
+  unverifiedResultCount: number;
+  reports: ScaleGpaReport[];
+}
+
+export type FocusSessionStatus = 'running' | 'paused' | 'completed';
+export type FocusPauseReason = 'manual' | 'checkin_timeout' | null;
+export type FocusEndReason = 'manual' | 'auto_3h' | null;
+export type FocusCourseSource = 'result' | 'custom';
+
+export interface FocusCourseOption {
+  courseCode: string;
+  courseName: string;
+  creditValue: number;
+  source: FocusCourseSource;
+  semesterLabel: string;
+  grade: string | null;
+  mark: number | null;
+  percentMark: number | null;
+  earnsCredit: boolean | null;
+  excluded: boolean;
+}
+
+export interface FocusGoals {
+  dailyTargetMinutes: number;
+  weeklyTargetMinutes: number;
+  updatedAt: string | null;
+}
+
+export interface FocusSessionDTO {
+  id: string;
+  studentId: string;
+  courseCode: string;
+  courseName: string;
+  creditValue: number;
+  source: FocusCourseSource;
+  status: FocusSessionStatus;
+  startedAt: string;
+  lastResumedAt: string | null;
+  accumulatedSeconds: number;
+  durationSeconds: number;
+  liveElapsedSeconds: number;
+  checkinPending: boolean;
+  checkinPromptedAt: string | null;
+  checkinDeadlineAt: string | null;
+  nextCheckinAt: string | null;
+  capAt: string | null;
+  pauseReason: FocusPauseReason;
+  endedAt: string | null;
+  endReason: FocusEndReason;
+}
+
+export interface StudentLiveStatus {
+  studentId: string;
+  displayName: string;
+  username: string;
+  status: 'studying' | 'paused' | 'idle';
+  courseCode: string | null;
+  courseName: string | null;
+  elapsedSeconds: number;
+  checkinPending: boolean;
+  pauseReason: FocusPauseReason;
+  startedAt: string | null;
+}
+
+export interface CourseFocusAggregation {
+  courseCode: string;
+  courseName: string;
+  todaySeconds: number;
+  weekSeconds: number;
+  monthSeconds: number;
+  sessionCount: number;
+}
+
+export interface FocusPeriodTotals {
+  todaySeconds: number;
+  weekSeconds: number;
+  monthSeconds: number;
+  dayLabel: string;
+  weekLabel: string;
+  monthLabel: string;
+  courses: CourseFocusAggregation[];
+}
+
+export interface CourseStudySuggestion {
+  courseCode: string;
+  courseName: string;
+  creditValue: number;
+  grade: string | null;
+  factor: number;
+  rawSuggestedHours: number;
+  suggestedHours: number;
+  trimmedHours: number;
+  currentWeekHours: number;
+  isWeak: boolean;
+  excluded: boolean;
+  reason: string;
+}
+
+export interface FocusSuggestionSummary {
+  rawTotalHours: number;
+  totalSuggestedHours: number;
+  targetWeeklyHours: number;
+  maxWeeklyHours: number;
+  wasCapped: boolean;
+  belowTarget: boolean;
+  excludedCount: number;
+}
+
+export interface StudentFocusReport {
+  studentId: string;
+  timezone: string;
+  serverNow: string;
+  goals: FocusGoals;
+  activeSession: FocusSessionDTO | null;
+  lastNotice: {
+    code: 'auto_3h' | 'checkin_timeout';
+    message: string;
+    at: string;
+  } | null;
+  courses: FocusCourseOption[];
+  report: FocusPeriodTotals;
+  suggestions: CourseStudySuggestion[];
+  suggestionSummary: FocusSuggestionSummary;
+  recentSessions: FocusSessionDTO[];
+  deletedSessionCount: number;
+}
+
+export type LeagueBadgeId =
+  | 'night_owl'
+  | 'early_bird'
+  | 'seven_day_fire'
+  | 'comeback_kid'
+  | 'target_crusher';
+
+export interface LeagueBadgeDTO {
+  id: LeagueBadgeId;
+  label: string;
+  description: string;
+  earned: boolean;
+  earnedDetail: string;
+}
+
+export interface LeagueBoardEntry {
+  studentId: string;
+  displayName: string;
+  username: string;
+  rank: number;
+  tied: boolean;
+  value: number;
+  displayValue: string;
+  gapToNextLabel: string | null;
+  detail: string | null;
+}
+
+export interface ChampionStanding {
+  studentId: string;
+  displayName: string;
+  username: string;
+  rank: number;
+  tied: boolean;
+  weekXp: number;
+  xpPct: number;
+  xpComponent: number;
+  goalPct: number;
+  goalPctCapped: number;
+  goalComponent: number;
+  weekStreakDays: number;
+  streakPct: number;
+  streakComponent: number;
+  totalScore: number;
+  maths: string;
+  gapToNextLabel: string | null;
+}
+
+export interface FamilyGoalDTO {
+  weeklyHoursTarget: number;
+  rewardText: string;
+  currentWeekHours: number;
+  progressPercent: number;
+  remainingHours: number;
+  achieved: boolean;
+  updatedAt: string | null;
+}
+
+export interface PastChampionDTO {
+  weekStart: string;
+  weekEnd: string;
+  weekLabel: string;
+  winnerStudentIds: string[];
+  winnerNames: string[];
+  totalScore: number;
+  isTie: boolean;
+  breakdown: Record<string, unknown>;
+  finalizedAt: string;
+}
+
+export interface StudentLeagueProfileDTO {
+  studentId: string;
+  displayName: string;
+  username: string;
+  totalXp: number;
+  weekXp: number;
+  todayXp: number;
+  weekHours: number;
+  weeklyTargetHours: number;
+  goalPercent: number;
+  currentStreak: number;
+  longestStreak: number;
+  weekStreakDays: number;
+  todayQualified: boolean;
+  todayMinutes: number;
+  freezeAvailableThisWeek: boolean;
+  freezeUsedDateThisWeek: string | null;
+  badges: LeagueBadgeDTO[];
+}
+
+export interface FamilyLeagueDTO {
+  timezone: string;
+  weekLabel: string;
+  weekStart: string;
+  weekEnd: string;
+  serverNow: string;
+  studentCount: number;
+  familyGoal: FamilyGoalDTO;
+  boards: {
+    studyHours: LeagueBoardEntry[];
+    gpa: LeagueBoardEntry[];
+    mostImproved: LeagueBoardEntry[];
+    streaks: LeagueBoardEntry[];
+    goalCrusher: LeagueBoardEntry[];
+  };
+  championStandings: ChampionStanding[];
+  pastChampions: PastChampionDTO[];
+  profiles: StudentLeagueProfileDTO[];
+}
+
+export interface BackupStatusDTO {
+  available: boolean;
+  status: 'ok' | 'failed' | 'none';
+  lastSuccessAt: string | null;
+  lastAttemptAt: string | null;
+  lastArchiveName: string | null;
+  lastArchiveSizeBytes: number | null;
+  archiveCount: number;
+  retentionLimit: number;
+  lastError: string | null;
+}
+
+export type BackupFormat = 'fams_json' | 'pg_dump_sql';
+
+export interface BackupArchiveDTO {
+  filename: string;
+  sizeBytes: number;
+  createdAt: string;
+  isLatest: boolean;
+  source: 'manual' | 'safety' | 'scheduled';
+}
+
+export interface BackupListResponseDTO {
+  backupStatus: BackupStatusDTO;
+  isWritable: boolean;
+  retentionLimit: number;
+  maxUploadBytes: number;
+  archives: BackupArchiveDTO[];
+}
+
+export interface BackupTableStatDTO {
+  table: string;
+  rowCount: number;
+}
+
+export interface BackupInspectResultDTO {
+  format: BackupFormat;
+  createdAt: string | null;
+  tableCount: number;
+  totalRowCount: number;
+  tables: BackupTableStatDTO[];
+  storageFileCount: number;
+  storageTotalBytes: number;
+  sequenceCount: number;
+  warnings: string[];
+}
+
+export interface BackupRestoreResultDTO {
+  format: BackupFormat;
+  tablesRestored: number;
+  rowsRestored: number;
+  sequencesUpdated: number;
+  storageFilesRestored: number;
+  safetyBackupFilename: string | null;
+  preservedCurrentSession: boolean;
+  warnings: string[];
+}
+
+export interface ParentChildDashboardCard {
+  studentId: string;
+  username: string;
+  displayName: string;
+  relationship: string | null;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  gpa: {
+    hasVerifiedGpa: boolean;
+    latestGpa: number | null;
+    maxGpa: number | null;
+    scaleName: string | null;
+    gpaPct: number | null;
+    latestSemesterLabel: string | null;
+    previousSemesterLabel: string | null;
+    trend: 'up' | 'down' | 'flat' | 'none';
+    deltaGpa: number | null;
+    deltaPct: number | null;
+    unverifiedResultCount: number;
+  };
+  study: {
+    weekHours: number;
+    weeklyTargetHours: number;
+    goalPercent: number;
+    weekLabel: string;
+  };
+  streak: {
+    currentStreak: number;
+    longestStreak: number;
+    freezeAvailableThisWeek: boolean;
+    todayQualified: boolean;
+  };
+  weakCourses: Array<{
+    courseCode: string;
+    courseName: string;
+    grade: string;
+    reasons: string[];
+  }>;
+  liveStatus: StudentLiveStatus;
+}
+
+export interface ResultCommentDTO {
+  id: string;
+  resultId: string;
+  studentId: string;
+  parentCommentId: string | null;
+  authorUserId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  authorRole: 'parent' | 'student';
+  body: string;
+  createdAt: string;
+}
+
+export type NotificationEventType =
+  | 'result_new'
+  | 'result_verified'
+  | 'comment_new'
+  | 'gpa_change'
+  | 'weekly_target_hit'
+  | 'weekly_target_missed';
+
+export type NotificationTargetTab = 'results' | 'gpa' | 'focus' | 'league' | 'home';
+
+export interface NotificationDTO {
+  id: string;
+  eventType: NotificationEventType;
+  title: string;
+  message: string;
+  targetTab: NotificationTargetTab | null;
+  relatedStudentId: string | null;
+  relatedResultId: string | null;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export type ToolCategory = 'study' | 'math' | 'science' | 'language' | 'planning' | 'other';
+export type ToolApprovalStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ToolManifest {
+  name?: string;
+  description?: string;
+  category?: ToolCategory;
+  version?: string;
+  entry?: string;
+}
+
+export interface ToolVersionDTO {
+  id: string;
+  toolId: string;
+  versionNumber: number;
+  packageType: 'html' | 'zip';
+  entryFile: string;
+  originalFilename: string;
+  fileCount: number;
+  totalBytes: number;
+  sha256Hash: string;
+  manifest: ToolManifest | null;
+  uploadedBy: string | null;
+  uploadedByName: string | null;
+  approvalStatus: ToolApprovalStatus;
+  approvedAt: string | null;
+  approvedByName: string | null;
+  rejectionReason: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export interface ToolSummaryDTO {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  category: ToolCategory;
+  createdBy: string | null;
+  createdByName: string | null;
+  approvalStatus: ToolApprovalStatus;
+  approvedAt: string | null;
+  rejectionReason: string | null;
+  activeVersionId: string | null;
+  activeVersionNumber: number | null;
+  latestVersionId: string | null;
+  latestVersionNumber: number | null;
+  pendingVersionCount: number;
+  versionCount: number;
+  hasSavedData: boolean;
+  savedByteSize: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ToolDetailDTO extends ToolSummaryDTO {
+  versions: ToolVersionDTO[];
+}
+
+export interface ToolLaunchResponse {
+  launchUrl: string;
+  bridgeId: string;
+  expiresAt: string;
+  versionId: string;
+  versionNumber: number;
+  canPersist: boolean;
+}
+
+export type PlannerEnergyLevel = 'low' | 'ok' | 'high';
+export type PlannerDeadlineKind = 'exam' | 'assignment';
+export type PlannerItemType = 'rest' | 'study' | 'break' | 'relax';
+export type PlannerItemStatus = 'pending' | 'accepted' | 'postponed' | 'dismissed' | 'completed';
+
+export interface PlannerFixedCommitment {
+  id: string;
+  label: string;
+  days: number[];
+  startTime: string;
+  endTime: string;
+}
+
+export interface PlannerRelaxationActivity {
+  id: string;
+  label: string;
+  durationMinutes: number;
+}
+
+export interface PlannerSettingsDTO {
+  usualLeaveTime: string;
+  usualReturnTime: string;
+  bedtime: string;
+  fixedCommitments: PlannerFixedCommitment[];
+  relaxationActivities: PlannerRelaxationActivity[];
+  updatedAt: string | null;
+}
+
+export interface PlannerCheckinDTO {
+  planDate: string;
+  isSchoolDay: boolean;
+  returnTime: string | null;
+  energy: PlannerEnergyLevel;
+  heavyDay: boolean;
+  updatedAt: string | null;
+}
+
+export interface PlannerDeadlineDTO {
+  id: string;
+  courseCode: string;
+  courseName: string;
+  kind: PlannerDeadlineKind;
+  title: string;
+  dueDate: string;
+  notes: string | null;
+  isCompleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlannerPlanItemDTO {
+  id: string;
+  planId: string;
+  sortOrder: number;
+  itemType: PlannerItemType;
+  subjectKey: string;
+  courseCode: string | null;
+  courseName: string | null;
+  creditValue: number | null;
+  title: string;
+  startTime: string;
+  endTime: string;
+  durationMinutes: number;
+  priorityScore: number;
+  reason: string;
+  status: PlannerItemStatus;
+  focusSessionId: string | null;
+  respondedAt: string | null;
+  suggestedTopic?: string | null;
+  topicSource?: string | null;
+}
+
+export interface PlannerDayPlanDTO {
+  id: string;
+  planDate: string;
+  isSchoolDay: boolean;
+  capMinutes: number;
+  plannedStudyMinutes: number;
+  summaryNote: string;
+  generatedAt: string;
+  items: PlannerPlanItemDTO[];
+  aiWhySummary?: string | null;
+  aiProviderLabel?: string | null;
+}
+
+export interface PlannerSuppressedSuggestion {
+  subjectKey: string;
+  label: string;
+  itemType: PlannerItemType;
+  dismissedCount: number;
+  acceptedCount: number;
+}
+
+export interface PlannerAdherenceDay {
+  planDate: string;
+  plannedStudyBlocks: number;
+  acceptedBlocks: number;
+  completedBlocks: number;
+  postponedBlocks: number;
+  dismissedBlocks: number;
+  plannedStudyMinutes: number;
+  actualFocusMinutes: number;
+  followed: boolean;
+  followPercent: number;
+}
+
+export interface PlannerAdherenceSummary {
+  today: PlannerAdherenceDay | null;
+  recentDays: PlannerAdherenceDay[];
+  daysFollowedCount: number;
+  daysPlannedCount: number;
+}
+
+export interface StudentPlannerViewDTO {
+  studentId: string;
+  timezone: string;
+  todayDate: string;
+  defaultIsSchoolDay: boolean;
+  settings: PlannerSettingsDTO;
+  checkin: PlannerCheckinDTO | null;
+  deadlines: PlannerDeadlineDTO[];
+  plan: PlannerDayPlanDTO | null;
+  suppressed: PlannerSuppressedSuggestion[];
+  courses: Array<{ courseCode: string; courseName: string; creditValue: number }>;
+  adherence: PlannerAdherenceSummary;
+  weakTopics?: Array<{ id: string; courseCode: string; topic: string; missCount: number }>;
+}
+
+export interface ParentPlannerViewDTO {
+  studentId: string;
+  timezone: string;
+  todayDate: string;
+  deadlines: PlannerDeadlineDTO[];
+  adherence: PlannerAdherenceSummary;
+}
+
+export type WrappedCardType =
+  | 'intro'
+  | 'total_hours'
+  | 'top_course'
+  | 'longest_session'
+  | 'best_streak'
+  | 'favourite_time'
+  | 'achievements'
+  | 'gpa'
+  | 'course_jump'
+  | 'family_hours'
+  | 'recap';
+
+export type WrappedCardTheme =
+  | 'midnight'
+  | 'emerald'
+  | 'ocean'
+  | 'amber'
+  | 'plum'
+  | 'slate'
+  | 'teal'
+  | 'copper';
+
+export interface WrappedCardDTO {
+  id: string;
+  type: WrappedCardType;
+  theme: WrappedCardTheme;
+  kicker: string;
+  title: string;
+  heroValue: string;
+  heroUnit?: string;
+  subtitle: string;
+  details: Array<{ label: string; value: string }>;
+  bars?: Array<{ label: string; valueLabel: string; percent: number }>;
+  items?: string[];
+  periodLabel: string;
+  studentName: string;
+  dateRangeLabel: string;
+}
+
+export interface WrappedPeriodDTO {
+  id: string;
+  studentId: string;
+  studentName: string;
+  label: string;
+  startDate: string;
+  endDate: string;
+  academicYear: string | null;
+  semesterName: string | null;
+  unlocked: boolean;
+  daysUntilUnlock: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WrappedReportDTO {
+  period: WrappedPeriodDTO;
+  timezone: string;
+  unlocked: boolean;
+  isPreview: boolean;
+  hasAnyData: boolean;
+  cards: WrappedCardDTO[];
+}
+
+// Phase 10a: AI Providers, PDF Reading & Companions
+export type AiProviderType = 'gemini' | 'huggingface' | 'groq' | 'openrouter';
+export type TutorMode = 'teach' | 'guide' | 'show';
+
+export interface AiProviderPreset {
+  type: AiProviderType;
+  label: string;
+  endpointUrl: string | null;
+  defaultModel: string;
+  defaultVision: boolean;
+  notes: string;
+}
+
+export interface AiProviderAdminDTO {
+  id: string;
+  name: string;
+  providerType: AiProviderType;
+  model: string;
+  keyLast4: string;
+  isEnabled: boolean;
+  supportsVision: boolean;
+  priority: number;
+  lastTestStatus: 'ok' | 'error' | null;
+  lastTestMessage: string | null;
+  lastTestedAt: string | null;
+  source: 'db' | 'env';
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface AiSettingsDTO {
+  dailyMessageLimit: number;
+  envGeminiConfigured: boolean;
+  envGeminiEnabled: boolean;
+  envGeminiModel: string;
+  envGeminiPriority: number;
+  encryptionConfigured: boolean;
+}
+
+export interface AiUsageStatus {
+  dateKey: string;
+  usedMessages: number;
+  dailyLimit: number;
+  remainingMessages: number;
+  pdfReadsToday: number;
+}
+
+export interface AiAvailabilitySummary {
+  available: boolean;
+  hasVision: boolean;
+  hasPdfCapable: boolean;
+  providerCount: number;
+  providers: Array<{
+    name: string;
+    providerType: AiProviderType;
+    model: string;
+    supportsVision: boolean;
+  }>;
+}
+
+export interface StudyNoteDTO {
+  id: string;
+  title: string;
+  originalFilename: string;
+  fileSizeBytes: number;
+  pageCount: number;
+  charCount: number;
+  createdAt: string;
+}
+
+export interface AiConversationDTO {
+  id: string;
+  title: string;
+  role: 'student' | 'parent';
+  tutorMode: TutorMode | null;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiMessageDTO {
+  id: string;
+  conversationId: string;
+  sender: 'user' | 'assistant';
+  content: string;
+  tutorMode: TutorMode | null;
+  hasImage: boolean;
+  noteIds: string[];
+  providerName: string | null;
+  providerType: string | null;
+  model: string | null;
+  usedFallback: boolean;
+  isAiGenerated: boolean;
+  createdAt: string;
+}
+
+export interface ParentAliasLegendItem {
+  label: string;
+  studentId: string;
+  displayName: string;
+}
+
+export interface AiFirstExtractionMetadata {
+  providerName: string | null;
+  providerType: string | null;
+  model: string | null;
+  usedFallback: boolean;
+  usedLocalBackup: boolean;
+  requiresConsentForScanned: boolean;
+  redactionCount: number;
+  note: string | null;
+}
+
+// Phase 10b: AI Planner Extras, Quiz Room & Timetable Reader
+export interface NaturalPlannerDraft {
+  checkin: {
+    isSchoolDay: boolean | null;
+    returnTime: string | null;
+    energy: PlannerEnergyLevel | null;
+    heavyDay: boolean | null;
+  } | null;
+  exams: Array<{
+    courseCode: string | null;
+    courseName: string | null;
+    kind: PlannerDeadlineKind;
+    title: string;
+    dueDate: string;
+    notes: string | null;
+  }>;
+  summary: string;
+}
+
+export interface PlannerInsightsDTO {
+  whyPlan: string;
+  topics: Array<{
+    courseCode: string;
+    topic: string;
+    source: 'notes' | 'quiz_mistake' | 'mixed' | 'local_weak_topic';
+  }>;
+  cached: boolean;
+  usedAi: boolean;
+  providerName: string | null;
+  providerType: string | null;
+  model: string | null;
+  usedFallback: boolean;
+  fallbackReason: string | null;
+}
+
+export interface TimetableExamDraftRow {
+  courseCode: string | null;
+  courseName: string | null;
+  kind: PlannerDeadlineKind;
+  title: string;
+  dueDate: string | null;
+  startTime: string | null;
+  venue: string | null;
+  notes: string | null;
+}
+
+export type QuizMode = 'quick' | 'timed' | 'weak_topics';
+
+export interface QuizQuestionPublicDTO {
+  index: number;
+  question: string;
+  options: string[];
+  topic: string;
+  courseCode: string | null;
+}
+
+export interface QuizAnswerReviewDTO {
+  questionIndex: number;
+  question: string;
+  options: string[];
+  topic: string;
+  courseCode: string | null;
+  selectedOption: number | null;
+  correctOption: number;
+  isCorrect: boolean;
+  explanation: string;
+}
+
+export interface QuizSummaryDTO {
+  id: string;
+  title: string;
+  mode: QuizMode;
+  courseCode: string | null;
+  noteIds: string[];
+  timeLimitSeconds: number | null;
+  status: 'in_progress' | 'completed';
+  score: number | null;
+  totalQuestions: number;
+  durationSeconds: number | null;
+  weakTopics: string[];
+  providerName: string | null;
+  providerType: string | null;
+  model: string | null;
+  usedFallback: boolean;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+export interface QuizDetailDTO extends QuizSummaryDTO {
+  questions: QuizQuestionPublicDTO[];
+  answers: QuizAnswerReviewDTO[];
+}
+
+export interface QuizWeakTopicDTO {
+  id: string;
+  courseCode: string;
+  topic: string;
+  missCount: number;
+  attemptCount: number;
+  lastExplanation: string | null;
+  lastMissedAt: string;
+  resolvedAt: string | null;
+}
+
+
+
+
+===== FILE: server/routes/results.routes.ts =====
+import fs from 'node:fs';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import multer from 'multer';
+import type pg from 'pg';
+import { z } from 'zod';
+import { asyncHandler } from '../middleware/asyncHandler.js';
+import {
+  getClientIp,
+  getUserAgent,
+  requireRole,
+  type createAuthMiddleware,
+} from '../middleware/auth.js';
+import {
+  listAuditLogs,
+  recordAuditEvent,
+  type AuditOutcome,
+} from '../modules/audit/audit.service.js';
+import { getAiAvailabilitySummary, type AiEnvConfig } from '../modules/ai/aiService.js';
+import { extractResultSlipAiFirst } from '../modules/ai/resultSlipAi.js';
+import {
+  getAssignedScaleForStudent,
+  validateGradeAgainstScale,
+} from '../modules/results/gradingScales.service.js';
+import { extractResultFromPdfBuffer } from '../modules/results/pdfExtractor.js';
+import {
+  MAX_PDF_BYTES,
+  sanitizeOriginalFilename,
+  validatePdfBuffer,
+} from '../modules/results/pdfValidation.js';
+import {
+  notifyOnComment,
+  notifyOnNewResult,
+  notifyOnVerifiedResult,
+} from '../modules/notifications/notifications.service.js';
+import {
+  createResultComment,
+  getCommentById,
+  listCommentsForResult,
+} from '../modules/results/comments.service.js';
+import {
+  addGradeEntry,
+  createResultWithDocument,
+  deleteGradeEntry,
+  findDuplicateActiveDocument,
+  getDocumentForResult,
+  getResultDetail,
+  listResultsForViewer,
+  replaceResultDocument,
+  saveExtractionResult,
+  softDeleteResult,
+  updateGradeEntry,
+  updateResultSummaryMetrics,
+  verifyResult,
+  type ResultStatus,
+} from '../modules/results/results.service.js';
+import {
+  resolveSafeResultPath,
+  savePdfToStorage,
+  type StorageHandle,
+} from '../modules/results/storage.js';
+import { canViewerAccessStudent, listStudentsForViewer } from '../modules/users/users.service.js';
+
+const uuidSchema = z.string().uuid();
+
+const resultMetadataSchema = z.object({
+  institution: z.string().trim().min(1, 'Institution is required.').max(160),
+  academicYear: z.string().trim().min(1, 'Academic year is required.').max(32),
+  semester: z.string().trim().min(1, 'Semester is required.').max(40),
+});
+
+const optionalNullableNumber = z.preprocess(
+  (v) => (v === '' || v === null || v === undefined ? null : v),
+  z.coerce.number().finite().min(0, 'Value cannot be negative.').max(10000).nullable(),
+);
+
+const gradeInputSchema = z.object({
+  courseCode: z.string().trim().min(1, 'Course code is required.').max(32),
+  courseName: z.string().trim().min(1, 'Course name is required.').max(160),
+  creditValue: z.coerce
+    .number()
+    .finite()
+    .min(0, 'Credit value cannot be negative.')
+    .max(100, 'Credit value is too large.'),
+  caMark: optionalNullableNumber.optional(),
+  examMark: optionalNullableNumber.optional(),
+  mark: optionalNullableNumber,
+  grade: z.string().trim().min(1, 'Grade is required.').max(16),
+});
+
+const summaryUpdateSchema = z.object({
+  academicYear: z.string().trim().min(1).max(32).optional(),
+  semester: z.string().trim().min(1).max(40).optional(),
+  attemptedCredits: optionalNullableNumber.optional(),
+  creditsEarned: optionalNullableNumber.optional(),
+  printedGpaText: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? null : String(v).trim()),
+    z.string().max(24).nullable(),
+  ).optional(),
+});
+
+const commentInputSchema = z.object({
+  body: z.string().trim().min(1, 'Comment text is required.').max(2000, 'Comment must be 2,000 characters or fewer.'),
+  parentCommentId: z.string().uuid('Invalid parent comment ID.').optional().nullable(),
+});
+
+const pdfUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_PDF_BYTES,
+    files: 1,
+    fields: 10,
+  },
+});
+
+function handleSinglePdfUpload(req: Request, res: Response, next: NextFunction): void {
+  pdfUpload.single('pdf')(req, res, (err: unknown) => {
+    if (!err) {
+      next();
+      return;
+    }
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        res.status(413).json({
+          error: 'PDF exceeds the maximum allowed size of 10 MB.',
+          code: 'FILE_TOO_LARGE',
+        });
+        return;
+      }
+      res.status(400).json({
+        error: `Upload error: ${err.message}`,
+        code: 'UPLOAD_ERROR',
+      });
+      return;
+    }
+    res.status(400).json({
+      error: 'Invalid multipart upload request.',
+      code: 'UPLOAD_ERROR',
+    });
+  });
+}
+
+function isPgUniqueViolation(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: string }).code === '23505';
+}
+
+export function createResultsRouter(
+  pool: pg.Pool,
+  storage: StorageHandle,
+  requireAuth: ReturnType<typeof createAuthMiddleware>,
+  options: { geminiApiKey?: string | null; aiSecretKey?: string | null } = {},
+): Router {
+  const router = Router();
+  const aiEnv: AiEnvConfig = {
+    geminiApiKey: options.geminiApiKey?.trim() || null,
+    aiSecretKey: options.aiSecretKey?.trim() || null,
+  };
+
+  router.use((req, res, next) => void requireAuth(req, res, next));
+
+  function redactExtractionForViewer<
+    T extends {
+      extractionStatus: unknown;
+      extractionSource: unknown;
+      extractionSummary: unknown;
+    },
+  >(item: T, role: string): T {
+    if (role !== 'parent') return item;
+    return {
+      ...item,
+      extractionStatus: 'none',
+      extractionSource: null,
+      extractionSummary: null,
+    };
+  }
+
+  // Reports whether AI PDF reading is enabled on the server (never exposes keys; blocked for parents)
+  router.get('/extraction-capabilities', requireRole(pool, 'student', 'admin'), asyncHandler(async (_req, res) => {
+    const availability = await getAiAvailabilitySummary(pool, aiEnv);
+    res.status(200).json({
+      aiFallbackEnabled: availability.available,
+      hasPdfCapable: availability.hasPdfCapable,
+      providerCount: availability.providerCount,
+    });
+  }));
+
+  // Student's currently assigned grading scale (used by grade entry form)
+  router.get('/my-scale', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const scale = await getAssignedScaleForStudent(pool, req.auth!.user.id);
+    res.status(200).json({ scale });
+  }));
+
+  // Result audit log: strictly visible to admin (all students) and parent (linked students only)
+  router.get('/audit-logs', requireRole(pool, 'admin', 'parent'), asyncHandler(async (req, res) => {
+    const viewer = req.auth!.user;
+    const limitRaw = typeof req.query.limit === 'string' ? Number.parseInt(req.query.limit, 10) : 25;
+    const offsetRaw = typeof req.query.offset === 'string' ? Number.parseInt(req.query.offset, 10) : 0;
+    const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 100) : 25;
+    const offset = Number.isFinite(offsetRaw) ? Math.max(offsetRaw, 0) : 0;
+    const action = typeof req.query.action === 'string' && req.query.action !== 'all' ? req.query.action : undefined;
+    const outcomeRaw = typeof req.query.outcome === 'string' ? req.query.outcome : undefined;
+    const outcome: AuditOutcome | undefined =
+      outcomeRaw === 'success' || outcomeRaw === 'failure' || outcomeRaw === 'denied'
+        ? outcomeRaw
+        : undefined;
+    const query = typeof req.query.query === 'string' ? req.query.query : undefined;
+    const studentIdFilter = typeof req.query.studentId === 'string' && req.query.studentId !== 'all'
+      ? req.query.studentId
+      : undefined;
+
+    if (studentIdFilter) {
+      const idCheck = uuidSchema.safeParse(studentIdFilter);
+      if (!idCheck.success) {
+        res.status(400).json({ error: 'Invalid studentId filter.', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      if (viewer.role === 'parent') {
+        const allowed = await canViewerAccessStudent(pool, viewer, idCheck.data);
+        if (!allowed) {
+          await recordAuditEvent(pool, {
+            actorUserId: viewer.id,
+            targetUserId: idCheck.data,
+            action: 'authz.denied',
+            outcome: 'denied',
+            details: { path: req.originalUrl, reason: 'unlinked_student_audit' },
+            ipAddress: getClientIp(req),
+            userAgent: getUserAgent(req),
+          });
+          res.status(403).json({
+            error: 'You do not have permission to view audit logs for this student.',
+            code: 'FORBIDDEN',
+          });
+          return;
+        }
+      }
+    }
+
+    let targetUserIds: string[] | undefined;
+    if (viewer.role === 'parent') {
+      if (studentIdFilter) {
+        targetUserIds = [studentIdFilter];
+      } else {
+        const linked = await listStudentsForViewer(pool, viewer);
+        targetUserIds = linked.map((s) => s.id);
+      }
+    } else if (studentIdFilter) {
+      targetUserIds = [studentIdFilter];
+    }
+
+    const result = await listAuditLogs(pool, {
+      limit,
+      offset,
+      action,
+      actionPrefix: 'result.',
+      targetUserIds,
+      outcome,
+      query,
+    });
+    res.status(200).json({ ...result, limit, offset });
+  }));
+
+  // List results scoped strictly to viewer's permissions
+  router.get('/', asyncHandler(async (req, res) => {
+    const viewer = req.auth!.user;
+    const studentIdRaw = typeof req.query.studentId === 'string' && req.query.studentId !== 'all'
+      ? req.query.studentId
+      : undefined;
+
+    if (studentIdRaw) {
+      const idCheck = uuidSchema.safeParse(studentIdRaw);
+      if (!idCheck.success) {
+        res.status(400).json({ error: 'Invalid studentId filter.', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      const allowed = await canViewerAccessStudent(pool, viewer, idCheck.data);
+      if (!allowed) {
+        await recordAuditEvent(pool, {
+          actorUserId: viewer.id,
+          targetUserId: idCheck.data,
+          action: 'authz.denied',
+          outcome: 'denied',
+          details: { path: req.originalUrl, reason: 'unauthorized_student_results_filter' },
+          ipAddress: getClientIp(req),
+          userAgent: getUserAgent(req),
+        });
+        res.status(403).json({
+          error: 'You do not have permission to view results for this student.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+    }
+
+    const academicYear = typeof req.query.academicYear === 'string' ? req.query.academicYear : undefined;
+    const semester = typeof req.query.semester === 'string' ? req.query.semester : undefined;
+    const statusRaw = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const status: ResultStatus | undefined =
+      statusRaw === 'verified' || statusRaw === 'unverified' ? statusRaw : undefined;
+    const includeDeleted = req.query.includeDeleted === '1' || req.query.includeDeleted === 'true';
+
+    const results = await listResultsForViewer(pool, viewer, {
+      studentId: studentIdRaw,
+      academicYear,
+      semester,
+      status,
+      includeDeleted,
+    });
+
+    res.status(200).json({
+      results: results.map((item) => redactExtractionForViewer(item, viewer.role)),
+    });
+  }));
+
+  // Upload a new result PDF (student only)
+  router.post(
+    '/',
+    requireRole(pool, 'student'),
+    handleSinglePdfUpload,
+    asyncHandler(async (req, res) => {
+      const metaCheck = resultMetadataSchema.safeParse(req.body);
+      if (!metaCheck.success) {
+        res.status(400).json({
+          error: metaCheck.error.issues[0]?.message ?? 'Invalid result metadata.',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      const file = req.file;
+      if (!file) {
+        res.status(400).json({ error: 'A PDF file is required.', code: 'MISSING_FILE' });
+        return;
+      }
+
+      const validation = validatePdfBuffer(file.buffer, file.originalname);
+      if (!validation.ok) {
+        res.status(validation.code === 'FILE_TOO_LARGE' ? 413 : 400).json({
+          error: validation.error,
+          code: validation.code,
+        });
+        return;
+      }
+
+      const studentId = req.auth!.user.id;
+      const duplicate = await findDuplicateActiveDocument(pool, studentId, validation.sha256);
+      if (duplicate) {
+        res.status(409).json({
+          error: `This exact PDF was already uploaded for ${duplicate.institution} (${duplicate.academicYear}, ${duplicate.semester}).`,
+          code: 'DUPLICATE_PDF',
+          existingResultId: duplicate.resultId,
+        });
+        return;
+      }
+
+      const assignedScale = await getAssignedScaleForStudent(pool, studentId);
+      const saved = await savePdfToStorage(storage, file.buffer);
+
+      try {
+        const created = await createResultWithDocument(pool, {
+          studentId,
+          uploadedBy: req.auth!.user.id,
+          institution: metaCheck.data.institution,
+          academicYear: metaCheck.data.academicYear,
+          semester: metaCheck.data.semester,
+          gradingScaleId: assignedScale?.id ?? null,
+          originalFilename: validation.sanitizedOriginalName,
+          storedFilename: saved.storedFilename,
+          fileSizeBytes: validation.sizeBytes,
+          sha256Hash: validation.sha256,
+        });
+
+        // AI-first for digital PDFs (name & matricule redacted on server first);
+        // local PDF parser runs automatically if AI is off/offline/over-limit or if PDF is scanned.
+        const { extraction, meta: aiMeta } = await extractResultSlipAiFirst(pool, file.buffer, {
+          userId: req.auth!.user.id,
+          studentNames: [req.auth!.user.displayName],
+          studentUsernames: [req.auth!.user.username],
+          gradePoints: assignedScale?.gradePoints,
+          env: aiEnv,
+          allowRawScannedSend: false,
+        });
+        await saveExtractionResult(pool, created.resultId, extraction, {
+          applySummaryMetrics: true,
+        });
+
+        await recordAuditEvent(pool, {
+          actorUserId: req.auth!.user.id,
+          targetUserId: studentId,
+          action: 'result.uploaded',
+          outcome: 'success',
+          details: {
+            resultId: created.resultId,
+            documentId: created.documentId,
+            institution: metaCheck.data.institution,
+            academicYear: metaCheck.data.academicYear,
+            semester: metaCheck.data.semester,
+            filename: validation.sanitizedOriginalName,
+            fileSizeBytes: validation.sizeBytes,
+            sha256: validation.sha256,
+          },
+          ipAddress: getClientIp(req),
+          userAgent: getUserAgent(req),
+        });
+
+        await recordAuditEvent(pool, {
+          actorUserId: req.auth!.user.id,
+          targetUserId: studentId,
+          action: 'result.auto_extracted',
+          outcome: extraction.status === 'failed' ? 'failure' : 'success',
+          details: {
+            resultId: created.resultId,
+            source: extraction.source,
+            extractionStatus: extraction.status,
+            rowCount: extraction.rows.length,
+            flagCount:
+              extraction.flags.length +
+              extraction.rows.reduce((sum, r) => sum + r.flags.length, 0),
+          },
+          ipAddress: getClientIp(req),
+          userAgent: getUserAgent(req),
+        });
+
+        await notifyOnNewResult(pool, {
+          resultId: created.resultId,
+          studentId,
+          studentName: req.auth!.user.displayName,
+          institution: metaCheck.data.institution,
+          academicYear: metaCheck.data.academicYear,
+          semester: metaCheck.data.semester,
+        }).catch((err) => {
+          console.error('New result notification error:', err instanceof Error ? err.message : String(err));
+        });
+
+        const detail = await getResultDetail(pool, created.resultId);
+        const availability = await getAiAvailabilitySummary(pool, aiEnv);
+        res.status(201).json({
+          result: detail,
+          aiFallbackEnabled: availability.available,
+          aiExtraction: aiMeta,
+        });
+      } catch (err) {
+        if (isPgUniqueViolation(err)) {
+          res.status(409).json({
+            error: 'Duplicate PDF upload blocked.',
+            code: 'DUPLICATE_PDF',
+          });
+          return;
+        }
+        throw err;
+      }
+    }),
+  );
+
+  // Get single result with grades and full PDF version history
+  router.get('/:id', asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const detail = await getResultDetail(pool, idCheck.data);
+    if (!detail) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+
+    const viewer = req.auth!.user;
+    const allowed = await canViewerAccessStudent(pool, viewer, detail.studentId);
+    if (!allowed || (viewer.role === 'student' && detail.deletedAt !== null)) {
+      await recordAuditEvent(pool, {
+        actorUserId: viewer.id,
+        targetUserId: detail.studentId,
+        action: 'authz.denied',
+        outcome: 'denied',
+        details: { path: req.originalUrl, resultId: detail.id, reason: 'unauthorized_result_read' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.status(403).json({ error: 'You do not have permission to view this result.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const availability = viewer.role === 'parent' ? null : await getAiAvailabilitySummary(pool, aiEnv);
+    res.status(200).json({
+      result: redactExtractionForViewer(detail, viewer.role),
+      aiFallbackEnabled: availability ? availability.available : false,
+      aiHasPdfCapable: availability ? availability.hasPdfCapable : false,
+    });
+  }));
+
+  // Stream PDF file through authenticated, permission-checked route (current or archived version)
+  const servePdfHandler = asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const docIdRaw = req.params.docId;
+    if (docIdRaw) {
+      const docCheck = uuidSchema.safeParse(docIdRaw);
+      if (!docCheck.success) {
+        res.status(400).json({ error: 'Invalid document ID.', code: 'VALIDATION_ERROR' });
+        return;
+      }
+    }
+
+    const doc = await getDocumentForResult(pool, idCheck.data, docIdRaw);
+    if (!doc) {
+      res.status(404).json({ error: 'PDF document not found.', code: 'NOT_FOUND' });
+      return;
+    }
+
+    const viewer = req.auth!.user;
+    const allowed = await canViewerAccessStudent(pool, viewer, doc.studentId);
+    if (!allowed) {
+      await recordAuditEvent(pool, {
+        actorUserId: viewer.id,
+        targetUserId: doc.studentId,
+        action: 'authz.denied',
+        outcome: 'denied',
+        details: { path: req.originalUrl, resultId: doc.resultId, documentId: doc.id, reason: 'unauthorized_pdf_access' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.status(403).json({ error: 'You do not have permission to access this PDF.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    let absolutePath: string;
+    try {
+      absolutePath = resolveSafeResultPath(storage, doc.storedFilename);
+    } catch {
+      res.status(500).json({ error: 'Stored PDF path is invalid.', code: 'STORAGE_ERROR' });
+      return;
+    }
+
+    if (!fs.existsSync(absolutePath)) {
+      res.status(404).json({ error: 'PDF file is missing from server storage.', code: 'FILE_MISSING' });
+      return;
+    }
+
+    const isDownload = req.query.download === '1' || req.query.download === 'true';
+    const safeFilename = sanitizeOriginalFilename(doc.originalFilename);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Length', String(doc.fileSizeBytes));
+    res.setHeader(
+      'Content-Disposition',
+      `${isDownload ? 'attachment' : 'inline'}; filename="${safeFilename}"`,
+    );
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    // Allow same-origin iframe PDF viewing while blocking cross-origin framing
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'self'");
+
+    const stream = fs.createReadStream(absolutePath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Failed to stream PDF file.', code: 'STORAGE_ERROR' });
+      } else {
+        res.end();
+      }
+    });
+    stream.pipe(res);
+  });
+
+  router.get('/:id/pdf', servePdfHandler);
+  router.get('/:id/documents/:docId/pdf', servePdfHandler);
+
+  // Replace PDF on an existing result (keeps previous PDF on disk; auto-unverifies if verified)
+  router.post(
+    '/:id/replace-pdf',
+    requireRole(pool, 'student'),
+    handleSinglePdfUpload,
+    asyncHandler(async (req, res) => {
+      const idCheck = uuidSchema.safeParse(req.params.id);
+      if (!idCheck.success) {
+        res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+        return;
+      }
+
+      const existing = await getResultDetail(pool, idCheck.data);
+      if (!existing || existing.deletedAt !== null) {
+        res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+        return;
+      }
+      if (existing.studentId !== req.auth!.user.id) {
+        await recordAuditEvent(pool, {
+          actorUserId: req.auth!.user.id,
+          targetUserId: existing.studentId,
+          action: 'authz.denied',
+          outcome: 'denied',
+          details: { path: req.originalUrl, resultId: existing.id, reason: 'replace_other_student_pdf' },
+          ipAddress: getClientIp(req),
+          userAgent: getUserAgent(req),
+        });
+        res.status(403).json({ error: 'You can only replace PDFs on your own results.', code: 'FORBIDDEN' });
+        return;
+      }
+
+      const file = req.file;
+      if (!file) {
+        res.status(400).json({ error: 'A PDF file is required.', code: 'MISSING_FILE' });
+        return;
+      }
+      const validation = validatePdfBuffer(file.buffer, file.originalname);
+      if (!validation.ok) {
+        res.status(validation.code === 'FILE_TOO_LARGE' ? 413 : 400).json({
+          error: validation.error,
+          code: validation.code,
+        });
+        return;
+      }
+
+      if (existing.currentDocument && existing.currentDocument.sha256Hash === validation.sha256) {
+        res.status(409).json({
+          error: 'This PDF is identical to the current uploaded document.',
+          code: 'DUPLICATE_PDF',
+        });
+        return;
+      }
+
+      const duplicate = await findDuplicateActiveDocument(
+        pool,
+        req.auth!.user.id,
+        validation.sha256,
+        existing.id,
+      );
+      if (duplicate) {
+        res.status(409).json({
+          error: `This exact PDF was already uploaded for ${duplicate.institution} (${duplicate.academicYear}, ${duplicate.semester}).`,
+          code: 'DUPLICATE_PDF',
+          existingResultId: duplicate.resultId,
+        });
+        return;
+      }
+
+      const saved = await savePdfToStorage(storage, file.buffer);
+      const replaced = await replaceResultDocument(pool, {
+        resultId: existing.id,
+        studentId: existing.studentId,
+        uploadedBy: req.auth!.user.id,
+        originalFilename: validation.sanitizedOriginalName,
+        storedFilename: saved.storedFilename,
+        fileSizeBytes: validation.sizeBytes,
+        sha256Hash: validation.sha256,
+      });
+
+      const { extraction } = await extractResultSlipAiFirst(pool, file.buffer, {
+        userId: req.auth!.user.id,
+        studentNames: [req.auth!.user.displayName],
+        studentUsernames: [req.auth!.user.username],
+        gradePoints: existing.gradingScaleGradePoints,
+        env: aiEnv,
+        allowRawScannedSend: false,
+      });
+      await saveExtractionResult(pool, existing.id, extraction, {
+        applySummaryMetrics: true,
+      });
+
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'result.replaced',
+        outcome: 'success',
+        details: {
+          resultId: existing.id,
+          institution: existing.institution,
+          academicYear: existing.academicYear,
+          semester: existing.semester,
+          oldDocument: replaced.previousDocument,
+          newDocument: {
+            id: replaced.newDocumentId,
+            filename: validation.sanitizedOriginalName,
+            sha256: validation.sha256,
+            versionNumber: replaced.versionNumber,
+          },
+        },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'result.auto_extracted',
+        outcome: extraction.status === 'failed' ? 'failure' : 'success',
+        details: {
+          resultId: existing.id,
+          source: extraction.source,
+          extractionStatus: extraction.status,
+          rowCount: extraction.rows.length,
+        },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+
+      if (replaced.wasVerified) {
+        await recordAuditEvent(pool, {
+          actorUserId: req.auth!.user.id,
+          targetUserId: existing.studentId,
+          action: 'result.unverified',
+          outcome: 'success',
+          details: {
+            resultId: existing.id,
+            reason: 'document_replaced',
+          },
+          ipAddress: getClientIp(req),
+          userAgent: getUserAgent(req),
+        });
+      }
+
+      const updated = await getResultDetail(pool, existing.id);
+      res.status(200).json({ result: updated });
+    }),
+  );
+
+  // Re-run local pdfjs extraction on the current PDF (student owner only, no cloud)
+  router.post('/:id/re-extract', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const existing = await getResultDetail(pool, idCheck.data);
+    if (!existing || existing.deletedAt !== null) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    if (existing.studentId !== req.auth!.user.id) {
+      res.status(403).json({ error: 'You can only re-extract your own results.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const doc = await getDocumentForResult(pool, existing.id);
+    if (!doc) {
+      res.status(404).json({ error: 'PDF document not found.', code: 'NOT_FOUND' });
+      return;
+    }
+
+    const absPath = resolveSafeResultPath(storage, doc.storedFilename);
+    if (!fs.existsSync(absPath)) {
+      res.status(404).json({ error: 'PDF file is missing from server storage.', code: 'FILE_MISSING' });
+      return;
+    }
+
+    const buffer = await fs.promises.readFile(absPath);
+    const extraction = await extractResultFromPdfBuffer(buffer, {
+      gradePoints: existing.gradingScaleGradePoints,
+    });
+    await saveExtractionResult(pool, existing.id, extraction, { applySummaryMetrics: true });
+
+    await recordAuditEvent(pool, {
+      actorUserId: req.auth!.user.id,
+      targetUserId: existing.studentId,
+      action: 'result.auto_extracted',
+      outcome: extraction.status === 'failed' ? 'failure' : 'success',
+      details: {
+        resultId: existing.id,
+        source: extraction.source,
+        extractionStatus: extraction.status,
+        rowCount: extraction.rows.length,
+      },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    const updated = await getResultDetail(pool, existing.id);
+    res.status(200).json({ result: updated });
+  }));
+
+  // Manual AI reading / retry (digital PDFs are redacted first; scanned PDFs require explicit consent)
+  router.post('/:id/ai-extract', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const availability = await getAiAvailabilitySummary(pool, aiEnv);
+    if (!availability.available) {
+      res.status(503).json({
+        error: 'AI reading is disabled because no AI providers are enabled on this server.',
+        code: 'AI_DISABLED',
+      });
+      return;
+    }
+
+    if (req.body?.confirmed !== true) {
+      res.status(400).json({
+        error: 'Explicit confirmation is required before sending a PDF to the AI provider.',
+        code: 'CONSENT_REQUIRED',
+      });
+      return;
+    }
+
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const existing = await getResultDetail(pool, idCheck.data);
+    if (!existing || existing.deletedAt !== null) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    if (existing.studentId !== req.auth!.user.id) {
+      res.status(403).json({ error: 'You can only run AI reading on your own results.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const doc = await getDocumentForResult(pool, existing.id);
+    if (!doc) {
+      res.status(404).json({ error: 'PDF document not found.', code: 'NOT_FOUND' });
+      return;
+    }
+
+    const absPath = resolveSafeResultPath(storage, doc.storedFilename);
+    if (!fs.existsSync(absPath)) {
+      res.status(404).json({ error: 'PDF file is missing from server storage.', code: 'FILE_MISSING' });
+      return;
+    }
+
+    const buffer = await fs.promises.readFile(absPath);
+    try {
+      const { extraction, meta } = await extractResultSlipAiFirst(pool, buffer, {
+        userId: req.auth!.user.id,
+        studentNames: [req.auth!.user.displayName],
+        studentUsernames: [req.auth!.user.username],
+        gradePoints: existing.gradingScaleGradePoints,
+        env: aiEnv,
+        allowRawScannedSend: true,
+      });
+      await saveExtractionResult(pool, existing.id, extraction, { applySummaryMetrics: true });
+
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'result.ai_extracted',
+        outcome: meta.usedLocalBackup ? 'failure' : 'success',
+        details: {
+          resultId: existing.id,
+          source: extraction.source,
+          providerName: meta.providerName,
+          model: meta.model,
+          usedFallback: meta.usedFallback,
+          usedLocalBackup: meta.usedLocalBackup,
+          redactionCount: meta.redactionCount,
+          rowCount: extraction.rows.length,
+          flagCount:
+            extraction.flags.length +
+            extraction.rows.reduce((sum, r) => sum + r.flags.length, 0),
+        },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+
+      const updated = await getResultDetail(pool, existing.id);
+      res.status(200).json({ result: updated, aiExtraction: meta });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'AI extraction failed.';
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'result.ai_extracted',
+        outcome: 'failure',
+        details: { resultId: existing.id, error: msg.slice(0, 200) },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.status(502).json({
+        error: `AI extraction failed: ${msg}`,
+        code: 'AI_EXTRACTION_FAILED',
+      });
+    }
+  }));
+
+  // Update printed GPA, credits attempted/earned, academic year, or semester (auto-unverifies if verified)
+  router.patch('/:id/summary', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const existing = await getResultDetail(pool, idCheck.data);
+    if (!existing || existing.deletedAt !== null) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    if (existing.studentId !== req.auth!.user.id) {
+      res.status(403).json({ error: 'You can only edit your own results.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const parsed = summaryUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid summary fields.',
+        code: 'VALIDATION_ERROR',
+      });
+      return;
+    }
+
+    let printedGpa: number | null | undefined;
+    let printedGpaText: string | null | undefined;
+    if (parsed.data.printedGpaText !== undefined) {
+      printedGpaText = parsed.data.printedGpaText;
+      if (printedGpaText === null) {
+        printedGpa = null;
+      } else {
+        const num = Number(printedGpaText);
+        if (!Number.isFinite(num) || num < 0 || num > 10) {
+          res.status(400).json({
+            error: 'Printed GPA must be a number between 0 and 10.',
+            code: 'VALIDATION_ERROR',
+          });
+          return;
+        }
+        printedGpa = num;
+      }
+    }
+
+    const outcome = await updateResultSummaryMetrics(pool, existing.id, {
+      academicYear: parsed.data.academicYear,
+      semester: parsed.data.semester,
+      attemptedCredits: parsed.data.attemptedCredits,
+      creditsEarned: parsed.data.creditsEarned,
+      printedGpa,
+      printedGpaText,
+    });
+
+    if (!outcome) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+
+    if (outcome.wasVerified) {
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'result.unverified',
+        outcome: 'success',
+        details: { resultId: existing.id, reason: 'summary_updated' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+    }
+
+    const updated = await getResultDetail(pool, existing.id);
+    res.status(200).json({ result: updated });
+  }));
+
+  // Soft-delete result (keeps PDF files on disk and preserves audit trail)
+  router.delete('/:id', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const existing = await getResultDetail(pool, idCheck.data);
+    if (!existing || existing.deletedAt !== null) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    if (existing.studentId !== req.auth!.user.id) {
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'authz.denied',
+        outcome: 'denied',
+        details: { path: req.originalUrl, resultId: existing.id, reason: 'delete_other_student_result' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.status(403).json({ error: 'You can only delete your own results.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const deleted = await softDeleteResult(pool, existing.id, req.auth!.user.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+
+    await recordAuditEvent(pool, {
+      actorUserId: req.auth!.user.id,
+      targetUserId: existing.studentId,
+      action: 'result.deleted',
+      outcome: 'success',
+      details: {
+        resultId: deleted.id,
+        institution: deleted.institution,
+        academicYear: deleted.academicYear,
+        semester: deleted.semester,
+        previousStatus: deleted.status,
+        retainedDocumentCount: deleted.documentCount,
+      },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    res.status(200).json({ ok: true });
+  }));
+
+  // Add a grade row (student only; returns verified result to unverified)
+  router.post('/:id/grades', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const existing = await getResultDetail(pool, idCheck.data);
+    if (!existing || existing.deletedAt !== null) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    if (existing.studentId !== req.auth!.user.id) {
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'authz.denied',
+        outcome: 'denied',
+        details: { path: req.originalUrl, resultId: existing.id, reason: 'add_grade_other_student' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.status(403).json({ error: 'You can only edit grades on your own results.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const parsed = gradeInputSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid grade entry.',
+        code: 'VALIDATION_ERROR',
+      });
+      return;
+    }
+
+    const scale = await getAssignedScaleForStudent(pool, existing.studentId);
+    const scaleCheck = validateGradeAgainstScale(scale, {
+      mark: parsed.data.mark,
+      grade: parsed.data.grade,
+    });
+    if (!scaleCheck.ok) {
+      res.status(400).json({ error: scaleCheck.error, code: 'SCALE_VALIDATION_ERROR' });
+      return;
+    }
+
+    const added = await addGradeEntry(pool, existing.id, {
+      courseCode: parsed.data.courseCode,
+      courseName: parsed.data.courseName,
+      creditValue: parsed.data.creditValue,
+      caMark: parsed.data.caMark ?? null,
+      examMark: parsed.data.examMark ?? null,
+      mark: scaleCheck.mark,
+      grade: scaleCheck.grade,
+    });
+    if (!added.ok) {
+      res.status(409).json({ error: added.error, code: added.code });
+      return;
+    }
+
+    await recordAuditEvent(pool, {
+      actorUserId: req.auth!.user.id,
+      targetUserId: existing.studentId,
+      action: 'result.grade_added',
+      outcome: 'success',
+      details: {
+        resultId: existing.id,
+        gradeId: added.grade.id,
+        institution: existing.institution,
+        academicYear: existing.academicYear,
+        semester: existing.semester,
+        newValues: {
+          courseCode: added.grade.courseCode,
+          courseName: added.grade.courseName,
+          creditValue: added.grade.creditValue,
+          caMark: added.grade.caMark,
+          examMark: added.grade.examMark,
+          mark: added.grade.mark,
+          grade: added.grade.grade,
+        },
+      },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    if (added.wasVerified) {
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'result.unverified',
+        outcome: 'success',
+        details: { resultId: existing.id, reason: 'grade_added' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+    }
+
+    const updated = await getResultDetail(pool, existing.id);
+    res.status(201).json({ result: updated, grade: added.grade });
+  }));
+
+  // Update a grade row (student only; records old & new values; auto-unverifies if verified)
+  router.put('/:id/grades/:gradeId', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    const gradeIdCheck = uuidSchema.safeParse(req.params.gradeId);
+    if (!idCheck.success || !gradeIdCheck.success) {
+      res.status(400).json({ error: 'Invalid result or grade ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const existing = await getResultDetail(pool, idCheck.data);
+    if (!existing || existing.deletedAt !== null) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    if (existing.studentId !== req.auth!.user.id) {
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'authz.denied',
+        outcome: 'denied',
+        details: { path: req.originalUrl, resultId: existing.id, reason: 'edit_grade_other_student' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.status(403).json({ error: 'You can only edit grades on your own results.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const parsed = gradeInputSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid grade entry.',
+        code: 'VALIDATION_ERROR',
+      });
+      return;
+    }
+
+    const scale = await getAssignedScaleForStudent(pool, existing.studentId);
+    const scaleCheck = validateGradeAgainstScale(scale, {
+      mark: parsed.data.mark,
+      grade: parsed.data.grade,
+    });
+    if (!scaleCheck.ok) {
+      res.status(400).json({ error: scaleCheck.error, code: 'SCALE_VALIDATION_ERROR' });
+      return;
+    }
+
+    const changed = await updateGradeEntry(pool, existing.id, gradeIdCheck.data, {
+      courseCode: parsed.data.courseCode,
+      courseName: parsed.data.courseName,
+      creditValue: parsed.data.creditValue,
+      caMark: parsed.data.caMark ?? null,
+      examMark: parsed.data.examMark ?? null,
+      mark: scaleCheck.mark,
+      grade: scaleCheck.grade,
+    });
+    if (!changed.ok) {
+      res.status(changed.code === 'NOT_FOUND' ? 404 : 409).json({
+        error: changed.error,
+        code: changed.code,
+      });
+      return;
+    }
+
+    await recordAuditEvent(pool, {
+      actorUserId: req.auth!.user.id,
+      targetUserId: existing.studentId,
+      action: 'result.grade_updated',
+      outcome: 'success',
+      details: {
+        resultId: existing.id,
+        gradeId: gradeIdCheck.data,
+        institution: existing.institution,
+        academicYear: existing.academicYear,
+        semester: existing.semester,
+        oldValues: {
+          courseCode: changed.oldValues.courseCode,
+          courseName: changed.oldValues.courseName,
+          creditValue: changed.oldValues.creditValue,
+          caMark: changed.oldValues.caMark,
+          examMark: changed.oldValues.examMark,
+          mark: changed.oldValues.mark,
+          grade: changed.oldValues.grade,
+        },
+        newValues: {
+          courseCode: changed.newValues.courseCode,
+          courseName: changed.newValues.courseName,
+          creditValue: changed.newValues.creditValue,
+          caMark: changed.newValues.caMark,
+          examMark: changed.newValues.examMark,
+          mark: changed.newValues.mark,
+          grade: changed.newValues.grade,
+        },
+      },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    if (changed.wasVerified) {
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'result.unverified',
+        outcome: 'success',
+        details: { resultId: existing.id, reason: 'grade_updated' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+    }
+
+    const updated = await getResultDetail(pool, existing.id);
+    res.status(200).json({ result: updated, grade: changed.newValues });
+  }));
+
+  // Delete a grade row (student only; auto-unverifies if verified)
+  router.delete('/:id/grades/:gradeId', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    const gradeIdCheck = uuidSchema.safeParse(req.params.gradeId);
+    if (!idCheck.success || !gradeIdCheck.success) {
+      res.status(400).json({ error: 'Invalid result or grade ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const existing = await getResultDetail(pool, idCheck.data);
+    if (!existing || existing.deletedAt !== null) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    if (existing.studentId !== req.auth!.user.id) {
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'authz.denied',
+        outcome: 'denied',
+        details: { path: req.originalUrl, resultId: existing.id, reason: 'delete_grade_other_student' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.status(403).json({ error: 'You can only edit grades on your own results.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const removed = await deleteGradeEntry(pool, existing.id, gradeIdCheck.data);
+    if (!removed) {
+      res.status(404).json({ error: 'Grade entry not found.', code: 'NOT_FOUND' });
+      return;
+    }
+
+    await recordAuditEvent(pool, {
+      actorUserId: req.auth!.user.id,
+      targetUserId: existing.studentId,
+      action: 'result.grade_deleted',
+      outcome: 'success',
+      details: {
+        resultId: existing.id,
+        gradeId: gradeIdCheck.data,
+        institution: existing.institution,
+        academicYear: existing.academicYear,
+        semester: existing.semester,
+        oldValues: {
+          courseCode: removed.deleted.courseCode,
+          courseName: removed.deleted.courseName,
+          creditValue: removed.deleted.creditValue,
+          mark: removed.deleted.mark,
+          grade: removed.deleted.grade,
+        },
+      },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    if (removed.wasVerified) {
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'result.unverified',
+        outcome: 'success',
+        details: { resultId: existing.id, reason: 'grade_deleted' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+    }
+
+    const updated = await getResultDetail(pool, existing.id);
+    res.status(200).json({ result: updated });
+  }));
+
+  // Verify grades on a result to mark them official (student only)
+  router.post('/:id/verify', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const existing = await getResultDetail(pool, idCheck.data);
+    if (!existing || existing.deletedAt !== null) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    if (existing.studentId !== req.auth!.user.id) {
+      await recordAuditEvent(pool, {
+        actorUserId: req.auth!.user.id,
+        targetUserId: existing.studentId,
+        action: 'authz.denied',
+        outcome: 'denied',
+        details: { path: req.originalUrl, resultId: existing.id, reason: 'verify_other_student_result' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.status(403).json({ error: 'You can only verify your own results.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const outcome = await verifyResult(pool, existing.id, req.auth!.user.id);
+    if (!outcome.ok) {
+      const status =
+        outcome.code === 'NOT_FOUND' ? 404 : outcome.code === 'DUPLICATE_COURSE' ? 409 : 400;
+      res.status(status).json({
+        error: outcome.error,
+        code: outcome.code,
+      });
+      return;
+    }
+
+    await recordAuditEvent(pool, {
+      actorUserId: req.auth!.user.id,
+      targetUserId: existing.studentId,
+      action: 'result.verified',
+      outcome: 'success',
+      details: {
+        resultId: existing.id,
+        institution: existing.institution,
+        academicYear: existing.academicYear,
+        semester: existing.semester,
+        gradeCount: outcome.gradeCount,
+      },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    const updated = await getResultDetail(pool, existing.id);
+
+    await notifyOnVerifiedResult(pool, {
+      resultId: existing.id,
+      studentId: existing.studentId,
+      studentName: existing.studentDisplayName,
+      academicYear: existing.academicYear,
+      semester: existing.semester,
+      verifiedAtIso: updated?.verifiedAt ?? new Date().toISOString(),
+    }).catch((err) => {
+      console.error('Verify notification error:', err instanceof Error ? err.message : String(err));
+    });
+
+    res.status(200).json({ result: updated });
+  }));
+
+  // List comments on a result (admin, owning student, or linked parent only)
+  router.get('/:id/comments', asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const existing = await getResultDetail(pool, idCheck.data);
+    if (!existing) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+
+    const viewer = req.auth!.user;
+    const allowed = await canViewerAccessStudent(pool, viewer, existing.studentId);
+    if (!allowed || (viewer.role === 'student' && existing.deletedAt !== null)) {
+      await recordAuditEvent(pool, {
+        actorUserId: viewer.id,
+        targetUserId: existing.studentId,
+        action: 'authz.denied',
+        outcome: 'denied',
+        details: { path: req.originalUrl, resultId: existing.id, reason: 'unauthorized_comment_read' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.status(403).json({ error: 'You do not have permission to view comments for this result.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const comments = await listCommentsForResult(pool, existing.id);
+    res.status(200).json({ comments });
+  }));
+
+  // Post a comment (linked parent) or reply (owning student) on a result. Audit logged.
+  router.post('/:id/comments', requireRole(pool, 'parent', 'student'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid result ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const parsed = commentInputSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid comment.',
+        code: 'VALIDATION_ERROR',
+      });
+      return;
+    }
+
+    const existing = await getResultDetail(pool, idCheck.data);
+    if (!existing || existing.deletedAt !== null) {
+      res.status(404).json({ error: 'Result not found.', code: 'NOT_FOUND' });
+      return;
+    }
+
+    const actor = req.auth!.user;
+    const allowed = await canViewerAccessStudent(pool, actor, existing.studentId);
+    if (!allowed) {
+      await recordAuditEvent(pool, {
+        actorUserId: actor.id,
+        targetUserId: existing.studentId,
+        action: 'authz.denied',
+        outcome: 'denied',
+        details: { path: req.originalUrl, resultId: existing.id, reason: 'unauthorized_comment_post' },
+        ipAddress: getClientIp(req),
+        userAgent: getUserAgent(req),
+      });
+      res.status(403).json({ error: 'You do not have permission to comment on this result.', code: 'FORBIDDEN' });
+      return;
+    }
+
+    const parentCommentId = parsed.data.parentCommentId ?? null;
+    if (actor.role === 'student' && !parentCommentId) {
+      res.status(403).json({
+        error: 'Students can reply to a parent comment on their result.',
+        code: 'REPLY_REQUIRED',
+      });
+      return;
+    }
+
+    if (parentCommentId) {
+      const parentComment = await getCommentById(pool, parentCommentId);
+      if (!parentComment || parentComment.resultId !== existing.id) {
+        res.status(404).json({ error: 'Comment being replied to was not found on this result.', code: 'NOT_FOUND' });
+        return;
+      }
+    }
+
+    const comment = await createResultComment(pool, {
+      resultId: existing.id,
+      studentId: existing.studentId,
+      parentCommentId,
+      authorUserId: actor.id,
+      authorRole: actor.role === 'parent' ? 'parent' : 'student',
+      body: parsed.data.body,
+    });
+
+    await recordAuditEvent(pool, {
+      actorUserId: actor.id,
+      targetUserId: existing.studentId,
+      action: 'result.comment_added',
+      outcome: 'success',
+      details: {
+        resultId: existing.id,
+        commentId: comment.id,
+        parentCommentId: comment.parentCommentId,
+        authorRole: comment.authorRole,
+        academicYear: existing.academicYear,
+        semester: existing.semester,
+        excerpt: comment.body.slice(0, 120),
+      },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    await notifyOnComment(pool, {
+      commentId: comment.id,
+      resultId: existing.id,
+      studentId: existing.studentId,
+      authorUserId: actor.id,
+      authorName: actor.displayName,
+      authorRole: comment.authorRole,
+      academicYear: existing.academicYear,
+      semester: existing.semester,
+      body: comment.body,
+    }).catch((err) => {
+      console.error('Comment notification error:', err instanceof Error ? err.message : String(err));
+    });
+
+    res.status(201).json({ comment });
+  }));
+
+  return router;
+}
+
+
+===== FILE: server/routes/gpa.routes.ts =====
+import { Router } from 'express';
+import type pg from 'pg';
+import { z } from 'zod';
+import { asyncHandler } from '../middleware/asyncHandler.js';
+import {
+  getClientIp,
+  getUserAgent,
+  requireRole,
+  type createAuthMiddleware,
+} from '../middleware/auth.js';
+import { recordAuditEvent } from '../modules/audit/audit.service.js';
+import { getStudentGpaReport, upsertResitStatus } from '../modules/gpa/gpa.service.js';
+import { calculateTargetGpa } from '../modules/gpa/gpaEngine.js';
+import { canViewerAccessStudent, listStudentsForViewer } from '../modules/users/users.service.js';
+
+const uuidSchema = z.string().uuid();
+
+const resitUpdateSchema = z.object({
+  status: z.enum(['pending', 'registered', 'passed']),
+  note: z.string().trim().max(240).optional().nullable(),
+});
+
+const targetSchema = z.object({
+  currentCredits: z.coerce.number().finite().min(0).max(10000),
+  currentGradePoints: z.coerce.number().finite().min(0).max(100000),
+  targetGpa: z.coerce.number().finite().min(0).max(10000),
+  nextSemesterCredits: z.coerce.number().finite().positive().max(1000),
+  maxGpa: z.coerce.number().finite().positive().max(10000),
+});
+
+export function createGpaRouter(
+  pool: pg.Pool,
+  requireAuth: ReturnType<typeof createAuthMiddleware>,
+): Router {
+  const router = Router();
+  router.use((req, res, next) => void requireAuth(req, res, next));
+
+  // GET /api/gpa?studentId=<uuid>&weakThreshold=<0-100>
+  // Student: own only. Parent: linked students only (read-only). Admin: any student.
+  router.get('/', asyncHandler(async (req, res) => {
+    const viewer = req.auth!.user;
+    const students = viewer.role === 'student' ? [] : await listStudentsForViewer(pool, viewer);
+
+    let targetStudentId: string | null = null;
+    const rawStudentId =
+      typeof req.query.studentId === 'string' && req.query.studentId !== 'all'
+        ? req.query.studentId
+        : undefined;
+
+    if (viewer.role === 'student') {
+      if (rawStudentId && rawStudentId !== viewer.id) {
+        await recordAuditEvent(pool, {
+          actorUserId: viewer.id,
+          targetUserId: rawStudentId,
+          action: 'authz.denied',
+          outcome: 'denied',
+          details: { path: req.originalUrl, reason: 'student_other_gpa_read' },
+          ipAddress: getClientIp(req),
+          userAgent: getUserAgent(req),
+        });
+        res.status(403).json({
+          error: 'You can only view your own GPA analytics.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+      targetStudentId = viewer.id;
+    } else if (rawStudentId) {
+      const idCheck = uuidSchema.safeParse(rawStudentId);
+      if (!idCheck.success) {
+        res.status(400).json({ error: 'Invalid studentId.', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      const allowed = await canViewerAccessStudent(pool, viewer, idCheck.data);
+      if (!allowed) {
+        await recordAuditEvent(pool, {
+          actorUserId: viewer.id,
+          targetUserId: idCheck.data,
+          action: 'authz.denied',
+          outcome: 'denied',
+          details: { path: req.originalUrl, reason: 'unauthorized_gpa_read' },
+          ipAddress: getClientIp(req),
+          userAgent: getUserAgent(req),
+        });
+        res.status(403).json({
+          error: 'You do not have permission to view GPA analytics for this student.',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+      targetStudentId = idCheck.data;
+    } else {
+      targetStudentId = students[0]?.id ?? null;
+    }
+
+    const thresholdRaw =
+      typeof req.query.weakThreshold === 'string' && req.query.weakThreshold.trim() !== ''
+        ? Number(req.query.weakThreshold)
+        : undefined;
+    const weakThreshold =
+      thresholdRaw !== undefined && Number.isFinite(thresholdRaw) && thresholdRaw >= 0 && thresholdRaw <= 100
+        ? thresholdRaw
+        : undefined;
+
+    if (!targetStudentId) {
+      res.status(200).json({
+        students,
+        report: null,
+      });
+      return;
+    }
+
+    const report = await getStudentGpaReport(pool, targetStudentId, { weakThreshold });
+    res.status(200).json({ students, report });
+  }));
+
+  // POST /api/gpa/target — calculates GPA needed next semester to reach a target cumulative GPA
+  router.post('/target', asyncHandler(async (req, res) => {
+    const parsed = targetSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid target GPA input.',
+        code: 'VALIDATION_ERROR',
+      });
+      return;
+    }
+    const result = calculateTargetGpa(parsed.data);
+    res.status(200).json({ target: result });
+  }));
+
+  // PUT /api/gpa/resits/:courseCode — student updates own resit status (parents & admins are read-only)
+  router.put('/resits/:courseCode', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const rawCode = String(req.params.courseCode ?? '').trim().toUpperCase();
+    if (!rawCode || rawCode.length > 32 || !/^[A-Z0-9._-]+$/.test(rawCode)) {
+      res.status(400).json({ error: 'Invalid course code.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+
+    const parsed = resitUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid resit status.',
+        code: 'VALIDATION_ERROR',
+      });
+      return;
+    }
+
+    const saved = await upsertResitStatus(pool, {
+      studentId: req.auth!.user.id,
+      courseCode: rawCode,
+      status: parsed.data.status,
+      note: parsed.data.note,
+      updatedBy: req.auth!.user.id,
+    });
+
+    await recordAuditEvent(pool, {
+      actorUserId: req.auth!.user.id,
+      targetUserId: req.auth!.user.id,
+      action: 'gpa.resit_status_updated',
+      outcome: 'success',
+      details: {
+        courseCode: saved.courseCode,
+        status: saved.status,
+        note: saved.note,
+      },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    res.status(200).json({ resit: saved });
+  }));
+
+  return router;
+}
+
+
+===== FILE: server/routes/ai.routes.ts =====
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import multer from 'multer';
+import type pg from 'pg';
+import { z } from 'zod';
+import { asyncHandler } from '../middleware/asyncHandler.js';
+import {
+  getClientIp,
+  getUserAgent,
+  requireRole,
+  type createAuthMiddleware,
+} from '../middleware/auth.js';
+import {
+  acknowledgeAiNotice,
+  consumeDailyMessageSlot,
+  getAiAvailabilitySummary,
+  getEffectiveEnabledProviders,
+  getUserAiUsage,
+  hasUserAcknowledgedAiNotice,
+  runWithProviderFallback,
+  type AiEnvConfig,
+} from '../modules/ai/aiService.js';
+import {
+  appendConversationMessage,
+  buildParentCompanionContext,
+  buildStudentTutorSystemPrompt,
+  createConversation,
+  createStudyNote,
+  deleteConversationOwnedByUser,
+  deleteMessageOwnedByUser,
+  deleteStudyNote,
+  getConversationOwnedByUser,
+  getStudyNotesWithText,
+  listConversationsForUser,
+  listMessagesForConversation,
+  listStudyNotesForStudent,
+  saveStudyNotePdf,
+  type TutorMode,
+} from '../modules/ai/companions.service.js';
+import {
+  anonymizeParentText,
+  buildChildAliases,
+  buildClarificationPrompt,
+  deanonymizeParentReply,
+  findAmbiguousChildMentions,
+  type ChildAlias,
+} from '../modules/ai/parentAnonymizer.js';
+import { extractPlainTextFromPdfBuffer } from '../modules/ai/pdfRedactor.js';
+import { recordAuditEvent } from '../modules/audit/audit.service.js';
+import { MAX_PDF_BYTES, validatePdfBuffer } from '../modules/results/pdfValidation.js';
+import type { StorageHandle } from '../modules/results/storage.js';
+import { listStudentsForViewer } from '../modules/users/users.service.js';
+
+const uuidSchema = z.string().uuid();
+const tutorModeSchema = z.enum(['teach', 'guide', 'show']);
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
+const noteUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_PDF_BYTES,
+    files: 1,
+    fields: 4,
+  },
+});
+
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_IMAGE_BYTES,
+    files: 1,
+    fields: 8,
+  },
+});
+
+function handleNoteUpload(req: Request, res: Response, next: NextFunction): void {
+  noteUpload.single('pdf')(req, res, (err: unknown) => {
+    if (!err) {
+      next();
+      return;
+    }
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      res.status(413).json({ error: 'Study note PDF exceeds 10 MB.', code: 'FILE_TOO_LARGE' });
+      return;
+    }
+    res.status(400).json({ error: 'Invalid PDF upload request.', code: 'UPLOAD_ERROR' });
+  });
+}
+
+function handleOptionalImageUpload(req: Request, res: Response, next: NextFunction): void {
+  const ct = req.headers['content-type'] ?? '';
+  if (!ct.toLowerCase().startsWith('multipart/form-data')) {
+    next();
+    return;
+  }
+  imageUpload.single('image')(req, res, (err: unknown) => {
+    if (!err) {
+      next();
+      return;
+    }
+    if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+      res.status(413).json({ error: 'Homework photo exceeds 5 MB.', code: 'FILE_TOO_LARGE' });
+      return;
+    }
+    res.status(400).json({ error: 'Invalid image upload request.', code: 'UPLOAD_ERROR' });
+  });
+}
+
+function detectImageMime(buffer: Buffer): string | null {
+  if (buffer.length >= 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) {
+    return 'image/png';
+  }
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
+const createConversationSchema = z.object({
+  title: z.string().trim().min(1).max(100).optional(),
+  tutorMode: tutorModeSchema.optional(),
+});
+
+function parseNoteIds(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item) => String(item).trim())
+      .filter((id) => uuidSchema.safeParse(id).success)
+      .slice(0, 5);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((item) => String(item).trim())
+          .filter((id) => uuidSchema.safeParse(id).success)
+          .slice(0, 5);
+      }
+    } catch {
+      return raw
+        .split(',')
+        .map((id) => id.trim())
+        .filter((id) => uuidSchema.safeParse(id).success)
+        .slice(0, 5);
+    }
+  }
+  return [];
+}
+
+export function createAiRouter(
+  pool: pg.Pool,
+  storage: StorageHandle,
+  requireAuth: ReturnType<typeof createAuthMiddleware>,
+  env: AiEnvConfig,
+): Router {
+  const router = Router();
+  router.use((req, res, next) => void requireAuth(req, res, next));
+
+  // Status, first-use notice, daily usage, and available providers (never exposes keys)
+  router.get('/status', requireRole(pool, 'student', 'parent', 'admin'), asyncHandler(async (req, res) => {
+    const viewer = req.auth!.user;
+    const [availability, usage, noticeAcknowledged] = await Promise.all([
+      getAiAvailabilitySummary(pool, env),
+      getUserAiUsage(pool, viewer.id, env),
+      hasUserAcknowledgedAiNotice(pool, viewer.id),
+    ]);
+
+    let childLegend: Array<{ label: string; studentId: string; displayName: string; firstName: string }> = [];
+    if (viewer.role === 'parent') {
+      const linked = await listStudentsForViewer(pool, viewer);
+      const aliases = buildChildAliases(linked);
+      childLegend = aliases.map((a) => ({
+        label: a.label,
+        studentId: a.studentId,
+        displayName: a.displayName,
+        firstName: a.firstName,
+      }));
+    }
+
+    res.status(200).json({
+      availability,
+      usage,
+      noticeAcknowledged,
+      childLegend,
+    });
+  }));
+
+  // First-use privacy notice acknowledgement
+  router.post('/acknowledge-notice', requireRole(pool, 'student', 'parent', 'admin'), asyncHandler(async (req, res) => {
+    const acknowledgedAt = await acknowledgeAiNotice(pool, req.auth!.user.id);
+    await recordAuditEvent(pool, {
+      actorUserId: req.auth!.user.id,
+      action: 'ai.notice_acknowledged',
+      outcome: 'success',
+      details: { acknowledgedAt },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+    res.status(200).json({ noticeAcknowledged: true, acknowledgedAt });
+  }));
+
+  // ===== Study Notes PDFs (student only, private) =====
+  router.get('/notes', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const notes = await listStudyNotesForStudent(pool, req.auth!.user.id);
+    res.status(200).json({ notes });
+  }));
+
+  router.post('/notes', requireRole(pool, 'student'), handleNoteUpload, asyncHandler(async (req, res) => {
+    const file = req.file;
+    if (!file) {
+      res.status(400).json({ error: 'A PDF file is required.', code: 'MISSING_FILE' });
+      return;
+    }
+
+    const validation = validatePdfBuffer(file.buffer, file.originalname);
+    if (!validation.ok) {
+      res.status(validation.code === 'FILE_TOO_LARGE' ? 413 : 400).json({
+        error: validation.error,
+        code: validation.code,
+      });
+      return;
+    }
+
+    let extracted = { text: '', pageCount: 0, extractedCharCount: 0, isScanned: false };
+    try {
+      extracted = await extractPlainTextFromPdfBuffer(file.buffer);
+    } catch {
+      res.status(400).json({
+        error: 'Could not read text from this PDF study note. Make sure it is a valid text-based PDF.',
+        code: 'PDF_READ_ERROR',
+      });
+      return;
+    }
+
+    if (extracted.isScanned || extracted.extractedCharCount < 10) {
+      res.status(400).json({
+        error: 'This study note PDF appears to be scanned or empty (no readable text found).',
+        code: 'SCANNED_NOTE',
+      });
+      return;
+    }
+
+    const titleRaw = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+    const title = titleRaw || validation.sanitizedOriginalName.replace(/\.pdf$/i, '').slice(0, 100);
+    const saved = await saveStudyNotePdf(storage, file.buffer);
+
+    const note = await createStudyNote(pool, {
+      studentId: req.auth!.user.id,
+      title,
+      originalFilename: validation.sanitizedOriginalName,
+      storedFilename: saved.storedFilename,
+      fileSizeBytes: validation.sizeBytes,
+      sha256Hash: validation.sha256,
+      pageCount: extracted.pageCount,
+      extractedText: extracted.text,
+    });
+
+    await recordAuditEvent(pool, {
+      actorUserId: req.auth!.user.id,
+      targetUserId: req.auth!.user.id,
+      action: 'ai.study_note_uploaded',
+      outcome: 'success',
+      details: { noteId: note.id, title: note.title, pageCount: note.pageCount },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    res.status(201).json({ note });
+  }));
+
+  router.delete('/notes/:id', requireRole(pool, 'student'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid note ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+    const deleted = await deleteStudyNote(pool, storage, req.auth!.user.id, idCheck.data);
+    if (!deleted) {
+      res.status(404).json({ error: 'Study note not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    res.status(200).json({ ok: true });
+  }));
+
+  // ===== Private Conversations (student tutor & parent companion; strictly private to owner) =====
+  router.get('/conversations', requireRole(pool, 'student', 'parent'), asyncHandler(async (req, res) => {
+    const viewer = req.auth!.user;
+    const role = viewer.role === 'student' ? 'student' : 'parent';
+    const conversations = await listConversationsForUser(pool, viewer.id, role);
+    res.status(200).json({ conversations });
+  }));
+
+  router.post('/conversations', requireRole(pool, 'student', 'parent'), asyncHandler(async (req, res) => {
+    const parsed = createConversationSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid conversation options.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+    const viewer = req.auth!.user;
+    const role = viewer.role === 'student' ? 'student' : 'parent';
+    const title =
+      parsed.data.title ||
+      (role === 'student' ? 'New study chat' : 'Family progress question');
+    const tutorMode: TutorMode | null = role === 'student' ? (parsed.data.tutorMode ?? 'teach') : null;
+    const conversation = await createConversation(pool, {
+      userId: viewer.id,
+      role,
+      title,
+      tutorMode,
+    });
+    res.status(201).json({ conversation });
+  }));
+
+  router.get('/conversations/:id', requireRole(pool, 'student', 'parent'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid conversation ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+    const owned = await getConversationOwnedByUser(pool, idCheck.data, req.auth!.user.id);
+    if (!owned) {
+      res.status(404).json({ error: 'Conversation not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    const messages = await listMessagesForConversation(pool, idCheck.data, req.auth!.user.id);
+    res.status(200).json({ conversation: owned, messages: messages ?? [] });
+  }));
+
+  router.delete('/conversations/:id', requireRole(pool, 'student', 'parent'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid conversation ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+    const deleted = await deleteConversationOwnedByUser(pool, idCheck.data, req.auth!.user.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Conversation not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    await recordAuditEvent(pool, {
+      actorUserId: req.auth!.user.id,
+      action: 'ai.chat_deleted',
+      outcome: 'success',
+      details: { conversationId: idCheck.data },
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+    res.status(200).json({ ok: true });
+  }));
+
+  router.delete('/messages/:id', requireRole(pool, 'student', 'parent'), asyncHandler(async (req, res) => {
+    const idCheck = uuidSchema.safeParse(req.params.id);
+    if (!idCheck.success) {
+      res.status(400).json({ error: 'Invalid message ID.', code: 'VALIDATION_ERROR' });
+      return;
+    }
+    const deleted = await deleteMessageOwnedByUser(pool, idCheck.data, req.auth!.user.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Message not found.', code: 'NOT_FOUND' });
+      return;
+    }
+    res.status(200).json({ ok: true });
+  }));
+
+  // Send a message to Student Tutor or Parent Companion
+  router.post(
+    '/conversations/:id/messages',
+    requireRole(pool, 'student', 'parent'),
+    handleOptionalImageUpload,
+    asyncHandler(async (req, res) => {
+      const viewer = req.auth!.user;
+      const role = viewer.role === 'student' ? 'student' : 'parent';
+
+      const idCheck = uuidSchema.safeParse(req.params.id);
+      if (!idCheck.success) {
+        res.status(400).json({ error: 'Invalid conversation ID.', code: 'VALIDATION_ERROR' });
+        return;
+      }
+
+      const acknowledged = await hasUserAcknowledgedAiNotice(pool, viewer.id);
+      if (!acknowledged) {
+        res.status(403).json({
+          error: 'Please review and accept the first-use AI data notice before sending messages.',
+          code: 'AI_NOTICE_REQUIRED',
+        });
+        return;
+      }
+
+      const conversation = await getConversationOwnedByUser(pool, idCheck.data, viewer.id);
+      if (!conversation || conversation.role !== role) {
+        res.status(404).json({ error: 'Conversation not found.', code: 'NOT_FOUND' });
+        return;
+      }
+
+      const messageText = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+      if (!messageText || messageText.length > 4000) {
+        res.status(400).json({
+          error: 'Message must be between 1 and 4,000 characters.',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      const hasImage = Boolean(req.file);
+      let imageMedia: { type: 'image'; mimeType: string; base64Data: string } | null = null;
+      if (req.file) {
+        if (role !== 'student') {
+          res.status(403).json({
+            error: 'Homework photo uploads are only available in the Student Tutor.',
+            code: 'FORBIDDEN',
+          });
+          return;
+        }
+        const detectedMime = detectImageMime(req.file.buffer);
+        if (!detectedMime || !ALLOWED_IMAGE_MIME.has(detectedMime)) {
+          res.status(400).json({
+            error: 'Only valid PNG, JPEG, or WebP homework photos are supported.',
+            code: 'INVALID_IMAGE',
+          });
+          return;
+        }
+        imageMedia = {
+          type: 'image',
+          mimeType: detectedMime,
+          base64Data: req.file.buffer.toString('base64'),
+        };
+      }
+
+      let parentAliases: ChildAlias[] = [];
+      let linkedStudents: Awaited<ReturnType<typeof listStudentsForViewer>> = [];
+      if (role === 'parent') {
+        linkedStudents = await listStudentsForViewer(pool, viewer);
+        // Optional filter check if parent passes studentId query/body
+        if (typeof req.body?.studentId === 'string' && req.body.studentId.trim()) {
+          const targetId = req.body.studentId.trim();
+          const linkedIds = new Set(linkedStudents.map((s) => s.id));
+          if (!linkedIds.has(targetId)) {
+            res.status(403).json({
+              error: 'You can only ask about your linked children.',
+              code: 'FORBIDDEN',
+            });
+            return;
+          }
+        }
+        parentAliases = buildChildAliases(linkedStudents);
+
+        // If the parent's message matches more than one linked child ambiguously,
+        // ask which child they mean locally — do NOT send to provider and do NOT charge daily quota.
+        const ambiguities = findAmbiguousChildMentions(messageText, parentAliases);
+        if (ambiguities.length > 0) {
+          const priorForTitle = (await listMessagesForConversation(pool, conversation.id, viewer.id)) ?? [];
+          const userMessage = await appendConversationMessage(pool, {
+            conversationId: conversation.id,
+            sender: 'user',
+            content: messageText,
+            tutorMode: null,
+            hasImage: false,
+            noteIds: [],
+          });
+          if (priorForTitle.length === 0) {
+            const smartTitle = messageText.replace(/\s+/g, ' ').slice(0, 60);
+            await pool.query(
+              `UPDATE ai_conversations SET title = $2, updated_at = NOW() WHERE id = $1`,
+              [conversation.id, smartTitle],
+            );
+          }
+          const assistantMessage = await appendConversationMessage(pool, {
+            conversationId: conversation.id,
+            sender: 'assistant',
+            content: buildClarificationPrompt(ambiguities),
+            tutorMode: null,
+            isAiGenerated: false,
+          });
+          const usage = await getUserAiUsage(pool, viewer.id, env);
+          res.status(200).json({
+            userMessage,
+            assistantMessage,
+            usage,
+            provider: null,
+            needsClarification: true,
+            childLegend: parentAliases.map((a) => ({
+              label: a.label,
+              studentId: a.studentId,
+              displayName: a.displayName,
+              firstName: a.firstName,
+            })),
+          });
+          return;
+        }
+      }
+
+      const providers = await getEffectiveEnabledProviders(pool, env);
+      if (providers.length === 0) {
+        res.status(503).json({
+          error: 'No AI providers are currently enabled. Ask an administrator to configure a provider.',
+          code: 'AI_DISABLED',
+        });
+        return;
+      }
+      if (hasImage && !providers.some((p) => p.supportsVision)) {
+        res.status(400).json({
+          error: 'No vision-capable AI provider is enabled for homework photos. Ask an admin to enable a vision provider.',
+          code: 'NO_VISION_PROVIDER',
+        });
+        return;
+      }
+
+      const usageCheck = await consumeDailyMessageSlot(pool, viewer.id, env);
+      if (!usageCheck.allowed) {
+        res.status(429).json({
+          error: `You have reached today's AI message limit (${usageCheck.usage.dailyLimit}). Try again tomorrow.`,
+          code: 'DAILY_LIMIT_REACHED',
+          usage: usageCheck.usage,
+        });
+        return;
+      }
+
+      const requestedModeRaw = typeof req.body?.tutorMode === 'string' ? req.body.tutorMode : conversation.tutorMode ?? 'teach';
+      const tutorMode: TutorMode | null =
+        role === 'student'
+          ? tutorModeSchema.safeParse(requestedModeRaw).success
+            ? (requestedModeRaw as TutorMode)
+            : 'teach'
+          : null;
+
+      const noteIds = role === 'student' ? parseNoteIds(req.body?.noteIds) : [];
+      const attachedNotes =
+        role === 'student' && noteIds.length > 0
+          ? await getStudyNotesWithText(pool, viewer.id, noteIds)
+          : [];
+
+      let systemInstruction: string;
+      let childLegend: Array<{ label: string; studentId: string; displayName: string; firstName?: string }> = [];
+      if (role === 'student') {
+        systemInstruction = buildStudentTutorSystemPrompt(tutorMode ?? 'teach', attachedNotes);
+      } else {
+        const ctx = await buildParentCompanionContext(pool, linkedStudents);
+        systemInstruction = ctx.systemInstruction;
+        childLegend = parentAliases.map((a) => ({
+          label: a.label,
+          studentId: a.studentId,
+          displayName: a.displayName,
+          firstName: a.firstName,
+        }));
+      }
+
+      // Build concise history window (strictly from this user's private conversation)
+      // For parents, swap real names in BOTH chat history AND the new message to "Child 1", "Child 2"
+      // before anything leaves the server.
+      const priorMessages = (await listMessagesForConversation(pool, conversation.id, viewer.id)) ?? [];
+      const historyWindow = priorMessages.slice(-10).map((m) => ({
+        role: m.sender,
+        text: role === 'parent' ? anonymizeParentText(m.content, parentAliases) : m.content,
+      }));
+      const outgoingUserText =
+        role === 'parent' ? anonymizeParentText(messageText, parentAliases) : messageText;
+      const messagesPayload = [...historyWindow, { role: 'user' as const, text: outgoingUserText }];
+
+      const userMessage = await appendConversationMessage(pool, {
+        conversationId: conversation.id,
+        sender: 'user',
+        content: messageText,
+        tutorMode,
+        hasImage,
+        noteIds: attachedNotes.map((n) => n.id),
+      });
+
+      // Auto-title first message
+      if (priorMessages.length === 0) {
+        const smartTitle = messageText.replace(/\s+/g, ' ').slice(0, 60);
+        await pool.query(
+          `UPDATE ai_conversations SET title = $2, tutor_mode = COALESCE($3, tutor_mode), updated_at = NOW() WHERE id = $1`,
+          [conversation.id, smartTitle, tutorMode],
+        );
+      }
+
+      try {
+        const aiResult = await runWithProviderFallback(
+          providers,
+          {
+            systemInstruction,
+            messages: messagesPayload,
+            media: imageMedia ? [imageMedia] : undefined,
+          },
+          { requireVision: hasImage },
+        );
+
+        const displayReply =
+          role === 'parent' ? deanonymizeParentReply(aiResult.text, parentAliases) : aiResult.text;
+
+        const assistantMessage = await appendConversationMessage(pool, {
+          conversationId: conversation.id,
+          sender: 'assistant',
+          content: displayReply,
+          tutorMode,
+          providerName: aiResult.providerName,
+          providerType: aiResult.providerType,
+          model: aiResult.model,
+          usedFallback: aiResult.usedFallback,
+          isAiGenerated: true,
+        });
+
+        await recordAuditEvent(pool, {
+          actorUserId: viewer.id,
+          action: role === 'student' ? 'ai.tutor_reply' : 'ai.parent_reply',
+          outcome: 'success',
+          details: {
+            providerName: aiResult.providerName,
+            providerType: aiResult.providerType,
+            model: aiResult.model,
+            usedFallback: aiResult.usedFallback,
+            hasImage,
+            attachedNoteCount: attachedNotes.length,
+          },
+          ipAddress: getClientIp(req),
+          userAgent: getUserAgent(req),
+        });
+
+        res.status(200).json({
+          userMessage,
+          assistantMessage,
+          usage: usageCheck.usage,
+          provider: {
+            name: aiResult.providerName,
+            type: aiResult.providerType,
+            model: aiResult.model,
+            usedFallback: aiResult.usedFallback,
+          },
+          childLegend,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'All AI providers failed.';
+        res.status(502).json({
+          error: msg,
+          code: 'AI_PROVIDER_ERROR',
+          usage: usageCheck.usage,
+        });
+      }
+    }),
+  );
+
+  return router;
+}

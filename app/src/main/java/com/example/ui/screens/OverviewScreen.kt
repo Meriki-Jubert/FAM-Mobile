@@ -72,6 +72,8 @@ fun OverviewScreen(
     uiState: DashboardUiState,
     onRefresh: () -> Unit,
     onNavigateToTab: (String) -> Unit,
+    onOpenChildResults: (String) -> Unit = { onNavigateToTab(FamsRoutes.RESULTS) },
+    onOpenChildGpa: (String) -> Unit = { onNavigateToTab(FamsRoutes.RESULTS) },
     modifier: Modifier = Modifier,
 ) {
     val colors = FamsTheme.colors
@@ -154,6 +156,8 @@ fun OverviewScreen(
                         isRefreshing = uiState.isRefreshing,
                         onRefresh = onRefresh,
                         onNavigateToTab = onNavigateToTab,
+                        onOpenChildResults = onOpenChildResults,
+                        onOpenChildGpa = onOpenChildGpa,
                     )
 
                     is DashboardPayload.Student -> StudentOverviewList(
@@ -282,6 +286,8 @@ private fun ParentOverviewList(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onNavigateToTab: (String) -> Unit,
+    onOpenChildResults: (String) -> Unit,
+    onOpenChildGpa: (String) -> Unit,
 ) {
     val studyingCards = payload.childCards.filter {
         it.liveStatus.status.equals("studying", ignoreCase = true)
@@ -340,8 +346,8 @@ private fun ParentOverviewList(
             items(payload.childCards, key = { it.studentId }) { card ->
                 ParentChildCard(
                     card = card,
-                    onOpenResults = { onNavigateToTab(FamsRoutes.RESULTS) },
-                    onOpenGpa = { onNavigateToTab(FamsRoutes.RESULTS) },
+                    onOpenResults = { onOpenChildResults(card.studentId) },
+                    onOpenGpa = { onOpenChildGpa(card.studentId) },
                 )
             }
         }

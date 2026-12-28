@@ -176,12 +176,14 @@ fun SignInScreen(
                             tone = AlertTone.WARNING,
                             title = stringResource(R.string.error_server_unreachable_title),
                             message = stringResource(R.string.error_server_unreachable_body),
+                            detail = uiState.serverNoticeDetail,
                             modifier = Modifier.testTag("server_unreachable_banner"),
                         )
                         ServerNotice.TLS_FAILED -> FamsAlertBanner(
                             tone = AlertTone.ERROR,
                             title = stringResource(R.string.error_server_unreachable_title),
                             message = stringResource(R.string.error_tls_failed),
+                            detail = uiState.serverNoticeDetail,
                             modifier = Modifier.testTag("tls_error_banner"),
                         )
                     }

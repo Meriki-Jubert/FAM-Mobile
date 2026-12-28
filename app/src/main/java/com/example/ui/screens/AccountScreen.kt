@@ -270,9 +270,15 @@ fun AccountScreen(
                             is ApiFailure.HttpError -> stringResource(R.string.error_unexpected_response, test.failure.statusCode)
                             else -> stringResource(R.string.error_server_unreachable_body)
                         }
+                        val detail = when (val f = test.failure) {
+                            is ApiFailure.TlsFailure -> f.message
+                            is ApiFailure.NetworkUnreachable -> f.message
+                            else -> null
+                        }
                         FamsAlertBanner(
                             tone = AlertTone.ERROR,
                             message = msg,
+                            detail = detail,
                             modifier = Modifier.testTag("account_health_error_banner"),
                         )
                     }

@@ -22,7 +22,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -39,6 +42,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.data.network.User
+import com.example.data.network.UserRole
 import com.example.data.preferences.ThemeMode
 import com.example.data.repository.FamsRepository
 import com.example.ui.components.ThemeCycleButton
@@ -48,6 +52,9 @@ import com.example.ui.navigation.RoleTabs
 import com.example.ui.theme.FamsTheme
 import com.example.ui.viewmodel.AccountViewModel
 import com.example.ui.viewmodel.DashboardViewModel
+import com.example.ui.viewmodel.GpaViewModel
+import com.example.ui.viewmodel.ParentAiViewModel
+import com.example.ui.viewmodel.ResultsViewModel
 
 @Composable
 fun FamsShell(
@@ -63,9 +70,12 @@ fun FamsShell(
 ) {
     val colors = FamsTheme.colors
     val navController = rememberNavController()
-    val tabs = remember(user.userRole) { RoleTabs.forRole(user.userRole) }
+    val role = user.userRole
+    val tabs = remember(role) { RoleTabs.forRole(role) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: FamsRoutes.OVERVIEW
+
+    var parentResultsSubTab by rememberSaveable(user.id) { mutableIntStateOf(0) }
 
     val dashboardViewModel: DashboardViewModel = viewModel(
         key = "dashboard_${user.id}",
@@ -83,9 +93,39 @@ fun FamsShell(
             onSessionExpired = onSessionExpired,
         ),
     )
+    val resultsViewModel: ResultsViewModel = viewModel(
+        key = "results_${user.id}",
+        factory = ResultsViewModel.Factory(
+            role = role,
+            repository = repository,
+            onSessionExpired = onSessionExpired,
+            onPasswordChangeRequired = onPasswordChangeRequired,
+        ),
+    )
+    val gpaViewModel: GpaViewModel = viewModel(
+        key = "gpa_${user.id}",
+        factory = GpaViewModel.Factory(
+            repository = repository,
+            onSessionExpired = onSessionExpired,
+            onPasswordChangeRequired = onPasswordChangeRequired,
+        ),
+    )
+    val parentAiViewModel: ParentAiViewModel? = if (role == UserRole.PARENT) {
+        viewModel(
+            key = "parent_ai_${user.id}",
+            factory = ParentAiViewModel.Factory(
+                repository = repository,
+                onSessionExpired = onSessionExpired,
+                onPasswordChangeRequired = onPasswordChangeRequired,
+            ),
+        )
+    } else null
 
     val dashboardState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val accountState by accountViewModel.uiState.collectAsStateWithLifecycle()
+    val resultsState by resultsViewModel.uiState.collectAsStateWithLifecycle()
+    val gpaState by gpaViewModel.uiState.collectAsStateWithLifecycle()
+    val parentAiState = parentAiViewModel?.uiState?.collectAsStateWithLifecycle()?.value
 
     val navigateToTab: (String) -> Unit = { route ->
         val validRoute = if (tabs.any { it.route == route }) route else FamsRoutes.OVERVIEW
@@ -98,90 +138,141 @@ fun FamsShell(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = colors.appBackground,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            Surface(
-                color = colors.frostedBar,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.statusBarsPadding()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .padding(start = 16.dp, end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+    val pdfOpen = resultsState.pdfViewerState != null
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = colors.appBackground,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                if (!pdfOpen) {
+                    Surface(
+                        color = colors.frostedBar,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = stringResource(R.string.brand_wordmark),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = colors.brandWordmark,
-                        )
-                        ThemeCycleButton(
-                            themeMode = themeMode,
-                            onCycle = onCycleTheme,
-                        )
+                        Column(modifier = Modifier.statusBarsPadding()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(56.dp)
+                                    .padding(start = 16.dp, end = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.brand_wordmark),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.brandWordmark,
+                                )
+                                ThemeCycleButton(
+                                    themeMode = themeMode,
+                                    onCycle = onCycleTheme,
+                                )
+                            }
+                            HorizontalDivider(color = colors.border, thickness = 1.dp)
+                        }
                     }
-                    HorizontalDivider(color = colors.border, thickness = 1.dp)
                 }
-            }
-        },
-        bottomBar = {
-            FamsBottomBar(
-                tabs = tabs,
-                currentRoute = currentRoute,
-                onSelectTab = navigateToTab,
-            )
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(colors.appBackground)
-                .padding(innerPadding),
-        ) {
-            NavHost(
-                navController = navController,
-                startDestination = FamsRoutes.OVERVIEW,
+            },
+            bottomBar = {
+                if (!pdfOpen) {
+                    FamsBottomBar(
+                        tabs = tabs,
+                        currentRoute = currentRoute,
+                        onSelectTab = navigateToTab,
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.appBackground)
+                    .padding(innerPadding),
             ) {
-                for (tab in tabs) {
-                    composable(tab.route) {
-                        when (tab.route) {
-                            FamsRoutes.OVERVIEW -> OverviewScreen(
-                                fallbackUser = user,
-                                uiState = dashboardState,
-                                onRefresh = { dashboardViewModel.load(isRefresh = true) },
-                                onNavigateToTab = navigateToTab,
-                            )
+                NavHost(
+                    navController = navController,
+                    startDestination = FamsRoutes.OVERVIEW,
+                ) {
+                    for (tab in tabs) {
+                        composable(tab.route) {
+                            when (tab.route) {
+                                FamsRoutes.OVERVIEW -> OverviewScreen(
+                                    fallbackUser = user,
+                                    uiState = dashboardState,
+                                    onRefresh = { dashboardViewModel.load(isRefresh = true) },
+                                    onNavigateToTab = navigateToTab,
+                                    onOpenChildResults = { studentId ->
+                                        resultsViewModel.selectStudentFilter(studentId)
+                                        parentResultsSubTab = 0
+                                        navigateToTab(FamsRoutes.RESULTS)
+                                    },
+                                    onOpenChildGpa = { studentId ->
+                                        gpaViewModel.selectStudent(studentId)
+                                        parentResultsSubTab = 1
+                                        navigateToTab(FamsRoutes.RESULTS)
+                                    },
+                                )
 
-                            FamsRoutes.ACCOUNT -> AccountScreen(
-                                user = user,
-                                themeMode = themeMode,
-                                uiState = accountState,
-                                onSelectTheme = onSelectTheme,
-                                onServerUrlChanged = accountViewModel::onServerUrlChanged,
-                                onSaveServerUrl = accountViewModel::saveServerUrl,
-                                onTestConnection = accountViewModel::testConnection,
-                                onCurrentPasswordChanged = accountViewModel::onCurrentPasswordChanged,
-                                onNewPasswordChanged = accountViewModel::onNewPasswordChanged,
-                                onConfirmPasswordChanged = accountViewModel::onConfirmPasswordChanged,
-                                onSubmitChangePassword = accountViewModel::submitChangePassword,
-                                onRequestSignOut = accountViewModel::requestSignOutDialog,
-                                onDismissSignOut = accountViewModel::dismissSignOutDialog,
-                                onConfirmSignOut = onSignOut,
-                            )
+                                FamsRoutes.RESULTS -> {
+                                    if (role == UserRole.PARENT) {
+                                        ParentResultsHub(
+                                            selectedSubTab = parentResultsSubTab,
+                                            onSelectSubTab = { parentResultsSubTab = it },
+                                            resultsState = resultsState,
+                                            resultsViewModel = resultsViewModel,
+                                            gpaState = gpaState,
+                                            gpaViewModel = gpaViewModel,
+                                        )
+                                    } else {
+                                        ResultsScreen(
+                                            role = role,
+                                            uiState = resultsState,
+                                            viewModel = resultsViewModel,
+                                        )
+                                    }
+                                }
 
-                            else -> ComingSoonScreen(
-                                tabTitle = stringResource(tab.labelRes),
-                            )
+                                FamsRoutes.GPA -> GpaScreen(
+                                    role = role,
+                                    uiState = gpaState,
+                                    viewModel = gpaViewModel,
+                                )
+
+                                FamsRoutes.ACCOUNT -> AccountScreen(
+                                    user = user,
+                                    themeMode = themeMode,
+                                    uiState = accountState,
+                                    onSelectTheme = onSelectTheme,
+                                    onServerUrlChanged = accountViewModel::onServerUrlChanged,
+                                    onSaveServerUrl = accountViewModel::saveServerUrl,
+                                    onTestConnection = accountViewModel::testConnection,
+                                    onCurrentPasswordChanged = accountViewModel::onCurrentPasswordChanged,
+                                    onNewPasswordChanged = accountViewModel::onNewPasswordChanged,
+                                    onConfirmPasswordChanged = accountViewModel::onConfirmPasswordChanged,
+                                    onSubmitChangePassword = accountViewModel::submitChangePassword,
+                                    onRequestSignOut = accountViewModel::requestSignOutDialog,
+                                    onDismissSignOut = accountViewModel::dismissSignOutDialog,
+                                    onConfirmSignOut = onSignOut,
+                                )
+
+                                else -> ComingSoonScreen(
+                                    tabTitle = stringResource(tab.labelRes),
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+
+        // Parent-only Floating AI Helper Bubble (preserves chat state across tabs; hidden during PDF viewer)
+        if (role == UserRole.PARENT && parentAiViewModel != null && parentAiState != null && !pdfOpen) {
+            ParentAiBubbleAndOverlay(
+                uiState = parentAiState,
+                viewModel = parentAiViewModel,
+            )
         }
     }
 }

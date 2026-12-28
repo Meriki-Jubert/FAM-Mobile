@@ -39,6 +39,7 @@ data class SignInUiState(
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val serverNotice: ServerNotice? = null,
+    val serverNoticeDetail: String? = null,
     val retryAfterSeconds: Int = 0,
     val showInvalidUrlError: Boolean = false,
 )
@@ -98,6 +99,7 @@ class SessionViewModel(
                             password = "",
                             errorMessage = null,
                             serverNotice = null,
+                            serverNoticeDetail = null,
                             retryAfterSeconds = 0,
                         )
                     }
@@ -110,11 +112,12 @@ class SessionViewModel(
                 }
 
                 is ApiResult.Error -> {
-                    when (result.failure) {
+                    when (val failure = result.failure) {
                         is ApiFailure.TlsFailure -> {
                             _signInState.update {
                                 it.copy(
                                     serverNotice = ServerNotice.TLS_FAILED,
+                                    serverNoticeDetail = failure.message,
                                     showServerUrlEditor = true,
                                     errorMessage = null,
                                 )
@@ -126,6 +129,7 @@ class SessionViewModel(
                             _signInState.update {
                                 it.copy(
                                     serverNotice = ServerNotice.UNREACHABLE,
+                                    serverNoticeDetail = failure.message,
                                     showServerUrlEditor = true,
                                     errorMessage = null,
                                 )
@@ -135,7 +139,11 @@ class SessionViewModel(
 
                         else -> {
                             _signInState.update {
-                                it.copy(serverNotice = null, errorMessage = null)
+                                it.copy(
+                                    serverNotice = null,
+                                    serverNoticeDetail = null,
+                                    errorMessage = null,
+                                )
                             }
                             _sessionState.value = SessionState.SignedOut(null)
                         }
@@ -205,6 +213,7 @@ class SessionViewModel(
                     isSubmitting = true,
                     errorMessage = null,
                     serverNotice = null,
+                    serverNoticeDetail = null,
                     showInvalidUrlError = false,
                 )
             }
@@ -219,6 +228,7 @@ class SessionViewModel(
                             password = "",
                             errorMessage = null,
                             serverNotice = null,
+                            serverNoticeDetail = null,
                             retryAfterSeconds = 0,
                         )
                     }
@@ -248,6 +258,7 @@ class SessionViewModel(
                                 it.copy(
                                     isSubmitting = false,
                                     serverNotice = ServerNotice.TLS_FAILED,
+                                    serverNoticeDetail = failure.message,
                                     showServerUrlEditor = true,
                                     errorMessage = null,
                                 )
@@ -259,6 +270,7 @@ class SessionViewModel(
                                 it.copy(
                                     isSubmitting = false,
                                     serverNotice = ServerNotice.UNREACHABLE,
+                                    serverNoticeDetail = failure.message,
                                     showServerUrlEditor = true,
                                     errorMessage = null,
                                 )
@@ -410,6 +422,7 @@ class SessionViewModel(
                     isSubmitting = false,
                     errorMessage = null,
                     serverNotice = null,
+                    serverNoticeDetail = null,
                 )
             }
             _sessionState.value = SessionState.SignedOut(null)
@@ -429,6 +442,7 @@ class SessionViewModel(
                     isSubmitting = false,
                     errorMessage = null,
                     serverNotice = null,
+                    serverNoticeDetail = null,
                 )
             }
             _sessionState.value = SessionState.SignedOut(null)
