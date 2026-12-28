@@ -1,5 +1,7 @@
 package com.example.data.repository
 
+import com.example.data.network.AddFocusCourseRequest
+import com.example.data.network.AddFocusCourseResponse
 import com.example.data.network.AiAcknowledgeNoticeResponse
 import com.example.data.network.AiApi
 import com.example.data.network.AiConversationDetailResponse
@@ -13,21 +15,32 @@ import com.example.data.network.ChangePasswordResponse
 import com.example.data.network.CommentMutationResponse
 import com.example.data.network.CommentsListResponse
 import com.example.data.network.DashboardPayload
+import com.example.data.network.DeleteFocusSessionResponse
+import com.example.data.network.ExcludeFocusCourseResponse
 import com.example.data.network.FamsApiClient
+import com.example.data.network.FocusApi
+import com.example.data.network.FocusEndpointResponse
+import com.example.data.network.FocusSessionResponse
 import com.example.data.network.GpaApi
 import com.example.data.network.GpaEndpointResponse
 import com.example.data.network.GradeInputRequest
 import com.example.data.network.GradeMutationResponse
 import com.example.data.network.HealthResponse
 import com.example.data.network.LogoutResponse
+import com.example.data.network.MarkAllReadResponse
 import com.example.data.network.MyScaleResponse
+import com.example.data.network.NotificationsApi
+import com.example.data.network.NotificationsListResponse
 import com.example.data.network.ResitUpdateResponse
 import com.example.data.network.ResultDetailResponse
 import com.example.data.network.ResultsApi
 import com.example.data.network.ResultsListResponse
+import com.example.data.network.SimpleOkResponse
+import com.example.data.network.StartFocusSessionRequest
 import com.example.data.network.SummaryUpdateRequest
 import com.example.data.network.TargetGpaRequest
 import com.example.data.network.TargetGpaResponse
+import com.example.data.network.UpdateFocusGoalsResponse
 import com.example.data.preferences.AppPreferences
 import com.example.data.preferences.ThemeMode
 import com.example.data.storage.PdfCacheManager
@@ -40,6 +53,8 @@ class FamsRepository(
     private val resultsApi: ResultsApi,
     private val gpaApi: GpaApi,
     private val aiApi: AiApi,
+    private val focusApi: FocusApi,
+    private val notificationsApi: NotificationsApi,
     private val pdfCacheManager: PdfCacheManager,
 ) {
     val serverUrlFlow: Flow<String> = preferences.serverUrlFlow
@@ -66,8 +81,9 @@ class FamsRepository(
 
     suspend fun logout(): ApiResult<LogoutResponse> {
         val result = apiClient.logout(preferences.getServerUrl())
-        // Always wipe cached PDFs on sign out.
+        // Always wipe cached PDFs and notification dedup state on sign out.
         pdfCacheManager.clearAll()
+        preferences.clearNotificationTracking()
         return result
     }
 
@@ -87,6 +103,7 @@ class FamsRepository(
     suspend fun clearSessionCookies() {
         apiClient.clearCookiesForUrl(preferences.getServerUrl())
         pdfCacheManager.clearAll()
+        preferences.clearNotificationTracking()
     }
 
     // ===== Results =====
@@ -230,4 +247,60 @@ class FamsRepository(
         studentId: String? = null,
     ): ApiResult<AiSendMessageResponse> =
         aiApi.sendMessage(preferences.getServerUrl(), conversationId, message, studentId)
+
+    // ===== Focus Timer & Study Hours =====
+    suspend fun getFocusReport(studentId: String? = null): ApiResult<FocusEndpointResponse> =
+        focusApi.getFocusReport(preferences.getServerUrl(), studentId)
+
+    suspend fun addFocusCourse(request: AddFocusCourseRequest): ApiResult<AddFocusCourseResponse> =
+        focusApi.addCourse(preferences.getServerUrl(), request)
+
+    suspend fun setFocusCourseExcluded(courseCode: String, excluded: Boolean): ApiResult<ExcludeFocusCourseResponse> =
+        focusApi.setCourseExcluded(preferences.getServerUrl(), courseCode, excluded)
+
+    suspend fun updateFocusGoals(dailyTargetMinutes: Int, weeklyTargetMinutes: Int): ApiResult<UpdateFocusGoalsResponse> =
+        focusApi.updateGoals(preferences.getServerUrl(), dailyTargetMinutes, weeklyTargetMinutes)
+
+    suspend fun startFocusSession(request: StartFocusSessionRequest): ApiResult<FocusSessionResponse> =
+        focusApi.startSession(preferences.getServerUrl(), request)
+
+    suspend fun pauseFocusSession(sessionId: String): ApiResult<FocusSessionResponse> =
+        focusApi.pauseSession(preferences.getServerUrl(), sessionId)
+
+    suspend fun resumeFocusSession(sessionId: String): ApiResult<FocusSessionResponse> =
+        focusApi.resumeSession(preferences.getServerUrl(), sessionId)
+
+    suspend fun confirmFocusCheckin(sessionId: String): ApiResult<FocusSessionResponse> =
+        focusApi.confirmCheckin(preferences.getServerUrl(), sessionId)
+
+    suspend fun stopFocusSession(sessionId: String): ApiResult<FocusSessionResponse> =
+        focusApi.stopSession(preferences.getServerUrl(), sessionId)
+
+    suspend fun deleteFocusSession(sessionId: String): ApiResult<DeleteFocusSessionResponse> =
+        focusApi.deleteSession(preferences.getServerUrl(), sessionId)
+
+    // ===== Notifications =====
+    suspend fun listNotifications(
+        limit: Int = 30,
+        unreadOnly: Boolean = false,
+    ): ApiResult<NotificationsListResponse> =
+        notificationsApi.listNotifications(preferences.getServerUrl(), limit, unreadOnly)
+
+    suspend fun markAllNotificationsRead(): ApiResult<MarkAllReadResponse> =
+        notificationsApi.markAllRead(preferences.getServerUrl())
+
+    suspend fun markNotificationRead(notificationId: String): ApiResult<SimpleOkResponse> =
+        notificationsApi.markRead(preferences.getServerUrl(), notificationId)
+
+    // ===== Notification & Check-in Tracking =====
+    suspend fun getSeenNotificationIds(): Set<String> = preferences.getSeenNotificationIds()
+
+    suspend fun isNotificationsBaselineSeeded(): Boolean = preferences.isNotificationsBaselineSeeded()
+
+    suspend fun markNotificationsSeen(ids: Collection<String>, markBaselineSeeded: Boolean = true) =
+        preferences.markNotificationsSeen(ids, markBaselineSeeded)
+
+    suspend fun getLastPromptedCheckinKey(): String? = preferences.getLastPromptedCheckinKey()
+
+    suspend fun setLastPromptedCheckinKey(key: String?) = preferences.setLastPromptedCheckinKey(key)
 }

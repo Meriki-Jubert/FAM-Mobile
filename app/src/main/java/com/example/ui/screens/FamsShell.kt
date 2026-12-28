@@ -21,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +47,7 @@ import com.example.data.network.User
 import com.example.data.network.UserRole
 import com.example.data.preferences.ThemeMode
 import com.example.data.repository.FamsRepository
+import com.example.notifications.NotificationsSyncWorker
 import com.example.ui.components.ThemeCycleButton
 import com.example.ui.navigation.FamsRoutes
 import com.example.ui.navigation.RoleTab
@@ -52,7 +55,9 @@ import com.example.ui.navigation.RoleTabs
 import com.example.ui.theme.FamsTheme
 import com.example.ui.viewmodel.AccountViewModel
 import com.example.ui.viewmodel.DashboardViewModel
+import com.example.ui.viewmodel.FocusViewModel
 import com.example.ui.viewmodel.GpaViewModel
+import com.example.ui.viewmodel.NotificationsViewModel
 import com.example.ui.viewmodel.ParentAiViewModel
 import com.example.ui.viewmodel.ResultsViewModel
 
@@ -61,6 +66,9 @@ fun FamsShell(
     user: User,
     repository: FamsRepository,
     themeMode: ThemeMode,
+    deepLinkTab: String? = null,
+    openNotificationsRequest: Boolean = false,
+    onDeepLinkConsumed: () -> Unit = {},
     onCycleTheme: () -> Unit,
     onSelectTheme: (ThemeMode) -> Unit,
     onUserUpdated: (User) -> Unit,
@@ -68,6 +76,7 @@ fun FamsShell(
     onPasswordChangeRequired: () -> Unit,
     onSignOut: () -> Unit,
 ) {
+    val context = LocalContext.current.applicationContext
     val colors = FamsTheme.colors
     val navController = rememberNavController()
     val role = user.userRole
@@ -110,10 +119,34 @@ fun FamsShell(
             onPasswordChangeRequired = onPasswordChangeRequired,
         ),
     )
+    val focusViewModel: FocusViewModel = viewModel(
+        key = "focus_${user.id}",
+        factory = FocusViewModel.Factory(
+            role = role,
+            appContext = context,
+            repository = repository,
+            onSessionExpired = onSessionExpired,
+            onPasswordChangeRequired = onPasswordChangeRequired,
+        ),
+    )
+    val notificationsViewModel: NotificationsViewModel = viewModel(
+        key = "notifications_${user.id}",
+        factory = NotificationsViewModel.Factory(
+            repository = repository,
+            onSessionExpired = onSessionExpired,
+            onPasswordChangeRequired = onPasswordChangeRequired,
+        ),
+    )
     val dashboardState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
     val accountState by accountViewModel.uiState.collectAsStateWithLifecycle()
     val resultsState by resultsViewModel.uiState.collectAsStateWithLifecycle()
     val gpaState by gpaViewModel.uiState.collectAsStateWithLifecycle()
+    val focusState by focusViewModel.uiState.collectAsStateWithLifecycle()
+    val notificationsState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(user.id) {
+        NotificationsSyncWorker.schedule(context)
+    }
 
     val navigateToTab: (String) -> Unit = { route ->
         val validRoute = if (tabs.any { it.route == route }) route else FamsRoutes.OVERVIEW
@@ -123,6 +156,22 @@ fun FamsShell(
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    LaunchedEffect(deepLinkTab, openNotificationsRequest) {
+        if (!deepLinkTab.isNullOrBlank()) {
+            when {
+                deepLinkTab == FamsRoutes.GPA && role == UserRole.PARENT -> {
+                    parentResultsSubTab = 1
+                    navigateToTab(FamsRoutes.RESULTS)
+                }
+                else -> navigateToTab(deepLinkTab)
+            }
+            onDeepLinkConsumed()
+        } else if (openNotificationsRequest) {
+            notificationsViewModel.openInbox()
+            onDeepLinkConsumed()
         }
     }
 
@@ -153,10 +202,16 @@ fun FamsShell(
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                                     color = colors.brandWordmark,
                                 )
-                                ThemeCycleButton(
-                                    themeMode = themeMode,
-                                    onCycle = onCycleTheme,
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    NotificationsBellButton(
+                                        unreadCount = notificationsState.unreadCount,
+                                        onClick = notificationsViewModel::openInbox,
+                                    )
+                                    ThemeCycleButton(
+                                        themeMode = themeMode,
+                                        onCycle = onCycleTheme,
+                                    )
+                                }
                             }
                             HorizontalDivider(color = colors.border, thickness = 1.dp)
                         }
@@ -228,6 +283,12 @@ fun FamsShell(
                                     viewModel = gpaViewModel,
                                 )
 
+                                FamsRoutes.STUDY -> FocusScreen(
+                                    role = role,
+                                    uiState = focusState,
+                                    viewModel = focusViewModel,
+                                )
+
                                 FamsRoutes.ACCOUNT -> AccountScreen(
                                     user = user,
                                     themeMode = themeMode,
@@ -256,13 +317,48 @@ fun FamsShell(
         }
 
         // Parent-only Floating AI Helper Bubble (preserves chat state across tabs; hidden during PDF viewer)
-        if (role == UserRole.PARENT) {
+        if (role == UserRole.PARENT && !notificationsState.isOpen) {
             ParentAiOverlayHost(
                 userId = user.id,
                 pdfOpen = pdfOpen,
                 repository = repository,
                 onSessionExpired = onSessionExpired,
                 onPasswordChangeRequired = onPasswordChangeRequired,
+            )
+        }
+
+        // App Notifications Inbox Modal
+        if (notificationsState.isOpen) {
+            NotificationsInboxOverlay(
+                uiState = notificationsState,
+                onClose = notificationsViewModel::closeInbox,
+                onSetUnreadOnly = notificationsViewModel::setUnreadOnly,
+                onMarkAllRead = notificationsViewModel::markAllRead,
+                onClickNotification = { dto ->
+                    if (!dto.isRead) notificationsViewModel.markRead(dto.id)
+                    notificationsViewModel.closeInbox()
+                    when (dto.targetTab?.lowercase()) {
+                        "results" -> {
+                            parentResultsSubTab = 0
+                            dto.relatedStudentId?.let { resultsViewModel.selectStudentFilter(it) }
+                            navigateToTab(FamsRoutes.RESULTS)
+                        }
+                        "gpa" -> {
+                            dto.relatedStudentId?.let { gpaViewModel.selectStudent(it) }
+                            if (role == UserRole.PARENT) {
+                                parentResultsSubTab = 1
+                                navigateToTab(FamsRoutes.RESULTS)
+                            } else {
+                                navigateToTab(FamsRoutes.GPA)
+                            }
+                        }
+                        "focus" -> {
+                            dto.relatedStudentId?.let { if (role != UserRole.STUDENT) focusViewModel.selectStudent(it) }
+                            navigateToTab(FamsRoutes.STUDY)
+                        }
+                        "home" -> navigateToTab(FamsRoutes.OVERVIEW)
+                    }
+                },
             )
         }
     }

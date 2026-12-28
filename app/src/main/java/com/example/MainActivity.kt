@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -7,10 +8,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.preferences.ThemeMode
+import com.example.focus.FocusTimerService
+import com.example.notifications.FamsNotificationHelper
+import com.example.notifications.NotificationsSyncWorker
 import com.example.ui.screens.FamsShell
 import com.example.ui.screens.ForcedPasswordChangeScreen
 import com.example.ui.screens.SignInScreen
@@ -20,9 +26,13 @@ import com.example.ui.viewmodel.SessionState
 import com.example.ui.viewmodel.SessionViewModel
 
 class MainActivity : ComponentActivity() {
+    private var pendingDeepLinkTab by mutableStateOf<String?>(null)
+    private var pendingOpenNotifications by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        captureDeepLink(intent)
 
         val repository = (application as FamsApplication).container.repository
 
@@ -45,6 +55,17 @@ class MainActivity : ComponentActivity() {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = !isDark
                 controller.isAppearanceLightNavigationBars = !isDark
+            }
+
+            val cleanSignOut: () -> Unit = {
+                FocusTimerService.stop(applicationContext)
+                NotificationsSyncWorker.cancel(applicationContext)
+                sessionViewModel.signOut()
+            }
+            val cleanExpired: () -> Unit = {
+                FocusTimerService.stop(applicationContext)
+                NotificationsSyncWorker.cancel(applicationContext)
+                sessionViewModel.onSessionExpired()
             }
 
             FamsTheme(themeMode = themeMode) {
@@ -71,22 +92,46 @@ class MainActivity : ComponentActivity() {
                         onNewPasswordChanged = sessionViewModel::onForcedNewPasswordChanged,
                         onConfirmPasswordChanged = sessionViewModel::onForcedConfirmPasswordChanged,
                         onSubmit = sessionViewModel::submitForcedPasswordChange,
-                        onSignOut = sessionViewModel::signOut,
+                        onSignOut = cleanSignOut,
                     )
 
                     is SessionState.Authenticated -> FamsShell(
                         user = state.user,
                         repository = repository,
                         themeMode = themeMode,
+                        deepLinkTab = pendingDeepLinkTab,
+                        openNotificationsRequest = pendingOpenNotifications,
+                        onDeepLinkConsumed = {
+                            pendingDeepLinkTab = null
+                            pendingOpenNotifications = false
+                        },
                         onCycleTheme = sessionViewModel::cycleTheme,
                         onSelectTheme = sessionViewModel::setThemeMode,
                         onUserUpdated = sessionViewModel::onUserUpdated,
-                        onSessionExpired = sessionViewModel::onSessionExpired,
+                        onSessionExpired = cleanExpired,
                         onPasswordChangeRequired = sessionViewModel::onPasswordChangeRequired,
-                        onSignOut = sessionViewModel::signOut,
+                        onSignOut = cleanSignOut,
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureDeepLink(intent)
+    }
+
+    private fun captureDeepLink(intent: Intent?) {
+        if (intent == null) return
+        val tab = intent.getStringExtra(FamsNotificationHelper.EXTRA_OPEN_TAB)
+        val openNotifs = intent.getBooleanExtra(FamsNotificationHelper.EXTRA_OPEN_NOTIFICATIONS, false)
+        if (!tab.isNullOrBlank()) {
+            pendingDeepLinkTab = tab
+        }
+        if (openNotifs) {
+            pendingOpenNotifications = true
         }
     }
 }

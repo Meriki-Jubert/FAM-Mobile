@@ -174,5 +174,32 @@
     <string name="sign_out_confirm_title">Sign out of FAMS?</string>
     <string name="sign_out_confirm_body">This will end your session on this device and clear the stored session cookie.</string>
     <string name="action_cancel">Cancel</string>
-    <string name="version_footer">FAMS Android · Phase A1</string>
+    <string name="version_footer">FAMS Android · Phase A3</string>
+
+    <!-- Focus & Notifications (A3) -->
+    <string name="notifications_cd">Notifications</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_mark_all_read">Mark all read</string>
+    <string name="notifications_empty">No notifications yet.</string>
+    <string name="notifications_empty_unread">You\'re all caught up.</string>
+    <string name="notifications_permission_title">Enable phone alerts</string>
+    <string name="notifications_permission_body">Allow notifications to see your live focus timer, 45-minute \"Still studying?\" check-ins, and new family updates.</string>
+    <string name="notifications_permission_allow">Allow</string>
+    <string name="notifications_permission_denied_body">Notifications are turned off. The timer and inbox still work in-app; open settings anytime to enable phone alerts.</string>
+    <string name="notifications_open_settings">Settings</string>
+    <string name="channel_focus_timer_name">Focus timer</string>
+    <string name="channel_focus_timer_desc">Ongoing study timer with pause and stop controls</string>
+    <string name="channel_focus_checkin_name">Still studying check-in</string>
+    <string name="channel_focus_checkin_desc">45-minute prompt to confirm you are still studying</string>
+    <string name="channel_app_updates_name">FAMS updates</string>
+    <string name="channel_app_updates_desc">New results, verifications, comments, GPA, and study goal alerts</string>
+    <string name="notif_action_pause">Pause</string>
+    <string name="notif_action_resume">Resume</string>
+    <string name="notif_action_stop">Stop</string>
+    <string name="notif_action_yes_studying">Yes, still studying</string>
+    <string name="checkin_alert_title">Still studying?</string>
+    <string name="checkin_alert_body">Tap \"Yes, still studying\" to keep your timer running. Unanswered prompts auto-pause after 5 minutes.</string>
+    <string name="focus_title">Focus</string>
+    <string name="focus_subtitle_student">Server-verified study timer, goals, and suggested hours</string>
+    <string name="focus_subtitle_readonly">Read-only children\'s study hours and live status</string>
 </resources>

@@ -3,9 +3,12 @@ package com.example.data.preferences
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.focus.FocusClockUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -72,6 +75,9 @@ object ServerUrlNormalizer {
 class AppPreferences(private val context: Context) {
     private val serverUrlKey = stringPreferencesKey("server_url")
     private val themeModeKey = stringPreferencesKey("theme_mode")
+    private val seenNotificationIdsKey = stringSetPreferencesKey("seen_notification_ids")
+    private val notificationsBaselineSeededKey = booleanPreferencesKey("notifications_baseline_seeded")
+    private val lastPromptedCheckinKey = stringPreferencesKey("last_prompted_checkin_key")
 
     val serverUrlFlow: Flow<String> = context.famsDataStore.data.map { prefs ->
         prefs[serverUrlKey]?.let { ServerUrlNormalizer.normalizeAndValidate(it) }
@@ -95,6 +101,40 @@ class AppPreferences(private val context: Context) {
     suspend fun setThemeMode(mode: ThemeMode) {
         context.famsDataStore.edit { prefs ->
             prefs[themeModeKey] = mode.wireValue
+        }
+    }
+
+    suspend fun getSeenNotificationIds(): Set<String> =
+        context.famsDataStore.data.first()[seenNotificationIdsKey].orEmpty()
+
+    suspend fun isNotificationsBaselineSeeded(): Boolean =
+        context.famsDataStore.data.first()[notificationsBaselineSeededKey] ?: false
+
+    suspend fun markNotificationsSeen(ids: Collection<String>, markBaselineSeeded: Boolean = true) {
+        context.famsDataStore.edit { prefs ->
+            val current = prefs[seenNotificationIdsKey].orEmpty()
+            prefs[seenNotificationIdsKey] = FocusClockUtils.mergeSeenIds(current, ids)
+            if (markBaselineSeeded) {
+                prefs[notificationsBaselineSeededKey] = true
+            }
+        }
+    }
+
+    suspend fun clearNotificationTracking() {
+        context.famsDataStore.edit { prefs ->
+            prefs.remove(seenNotificationIdsKey)
+            prefs.remove(notificationsBaselineSeededKey)
+            prefs.remove(lastPromptedCheckinKey)
+        }
+    }
+
+    suspend fun getLastPromptedCheckinKey(): String? =
+        context.famsDataStore.data.first()[lastPromptedCheckinKey]
+
+    suspend fun setLastPromptedCheckinKey(key: String?) {
+        context.famsDataStore.edit { prefs ->
+            if (key.isNullOrBlank()) prefs.remove(lastPromptedCheckinKey)
+            else prefs[lastPromptedCheckinKey] = key
         }
     }
 }
